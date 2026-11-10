@@ -1,0 +1,22 @@
+# Entornos virtuales y caché de Python
+venv/
+.venv/
+env/
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Variables de entorno e información sensible
+.env
+.env.local
+instance/
+client_secret*.json
+
+# Migraciones locales o bases de datos de prueba
+*.db
+*.sqlite3
+
+# Archivos del sistema operativo y editores
+.DS_Store
+.vscode/
+.idea/
