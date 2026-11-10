@@ -1,0 +1,214 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Encabezado con saludo personalizado y acciones rápidas -->
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1">¡Hola, {{ current_user.full_name }}! 👋</h2>
+        <p class="text-muted mb-0">Resumen en tiempo real de tus emprendimientos y tareas.</p>
+    </div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+        <a href="{{ url_for('tasks.create_task') }}" class="btn btn-primary rounded-3 d-flex align-items-center gap-2">
+            <i class="bi bi-plus-lg"></i>
+            <span>Nueva Tarea</span>
+        </a>
+        <a href="{{ url_for('projects.create_project') }}" class="btn btn-outline-secondary rounded-3 d-flex align-items-center gap-2">
+            <i class="bi bi-layers"></i>
+            <span>Nuevo Emprendimiento</span>
+        </a>
+    </div>
+</div>
+
+<!-- Fila de métricas superiores conectadas a consultas reales -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card pepito-card h-100">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-muted small fw-semibold">Tareas Pendientes</span>
+                    <h3 class="fw-bold mb-0 mt-1">{{ pending_count }}</h3>
+                </div>
+                <div class="metric-icon bg-primary bg-opacity-10 text-primary">
+                    <i class="bi bi-hourglass-split fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card pepito-card h-100">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-muted small fw-semibold">En Progreso</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-warning">{{ in_progress_count }}</h3>
+                </div>
+                <div class="metric-icon bg-warning bg-opacity-10 text-warning">
+                    <i class="bi bi-lightning-charge-fill fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card pepito-card h-100">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-muted small fw-semibold">Urgentes / Vencen Hoy</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-danger">
+                        {{ urgent_count }}
+                        <small class="fs-6 fw-normal text-muted">/ {{ due_today_count }} hoy</small>
+                    </h3>
+                </div>
+                <div class="metric-icon bg-danger bg-opacity-10 text-danger">
+                    <i class="bi bi-exclamation-triangle-fill fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="col-12 col-sm-6 col-xl-3">
+        <div class="card pepito-card h-100">
+            <div class="card-body d-flex align-items-center justify-content-between">
+                <div>
+                    <span class="text-muted small fw-semibold">Completadas</span>
+                    <h3 class="fw-bold mb-0 mt-1 text-success">{{ completed_count }}</h3>
+                </div>
+                <div class="metric-icon bg-success bg-opacity-10 text-success">
+                    <i class="bi bi-check-circle-fill fs-4"></i>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Tarjetas de Emprendimientos con ícono real y conteo de tareas pendientes -->
+<div class="card pepito-card mb-4">
+    <div class="card-body p-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-layers-fill me-2 text-primary"></i>Mis Emprendimientos
+            </h5>
+            <a href="{{ url_for('projects.list_projects') }}" class="text-decoration-none small fw-semibold">
+                Ver todos ({{ projects | length }}) <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+
+        {% if projects %}
+            <div class="row g-3">
+                {% for project in projects %}
+                    {% set counts = project_counts.get(project.id, {'pendiente': 0, 'en_progreso': 0, 'completada': 0}) %}
+                    <div class="col-12 col-md-4">
+                        <div class="p-3 rounded-4 border h-100 d-flex flex-column justify-content-between"
+                             style="border-left: 6px solid {{ project.color }} !important; background-color: #FAFAFA;">
+                            <div>
+                                <div class="d-flex align-items-center justify-content-between mb-2">
+                                    <span class="badge rounded-pill px-3 py-2 text-white d-inline-flex align-items-center gap-2"
+                                          style="background-color: {{ project.color }};">
+                                        <i class="bi {{ project.icon | project_icon }}"></i>
+                                        <span>{{ project.name }}</span>
+                                    </span>
+                                    <code class="small text-muted">{{ project.color }}</code>
+                                </div>
+                                {% if project.description %}
+                                    <p class="text-muted small mb-2">{{ project.description }}</p>
+                                {% endif %}
+                            </div>
+
+                            <div class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between small">
+                                <div>
+                                    <span class="fw-semibold text-dark">{{ counts.pendiente }}</span> pendiente(s) ·
+                                    <span class="text-warning fw-semibold">{{ counts.en_progreso }}</span> en curso
+                                </div>
+                                <a href="{{ url_for('tasks.list_tasks', project_id=project.id) }}"
+                                   class="btn btn-sm btn-light border rounded-3 py-0 px-2">
+                                    Ver tareas
+                                </a>
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="alert alert-light border rounded-4 mb-0">
+                No hay emprendimientos registrados todavía. Ejecuta <code>flask seed</code> o crea uno desde la sección Proyectos.
+            </div>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Lista corta de próximas tareas (ordenadas por urgencia y fecha de vencimiento) -->
+<div class="card pepito-card">
+    <div class="card-body p-4">
+        <div class="d-flex align-items-center justify-content-between mb-3">
+            <h5 class="fw-bold mb-0">
+                <i class="bi bi-list-check me-2 text-primary"></i>Próximas Tareas Prioritarias
+            </h5>
+            <a href="{{ url_for('tasks.list_tasks') }}" class="text-decoration-none small fw-semibold">
+                Ir a todas las tareas <i class="bi bi-arrow-right"></i>
+            </a>
+        </div>
+
+        {% if upcoming_tasks %}
+            <div class="list-group list-group-flush">
+                {% for task in upcoming_tasks %}
+                    <div class="list-group-item px-0 py-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+                        <div class="d-flex align-items-start gap-3">
+                            <!-- Acción rápida para completar desde el Dashboard -->
+                            <form method="POST" action="{{ url_for('tasks.change_status', task_id=task.id) }}">
+                                <input type="hidden" name="status" value="completada">
+                                <button type="submit"
+                                        class="btn btn-sm btn-outline-success rounded-circle"
+                                        style="width: 32px; height: 32px;"
+                                        title="Marcar como completada">
+                                    <i class="bi bi-check-lg"></i>
+                                </button>
+                            </form>
+
+                            <div>
+                                <div class="d-flex flex-wrap align-items-center gap-2">
+                                    <span class="fw-semibold">{{ task.title }}</span>
+                                    {% if task.project %}
+                                        <span class="badge rounded-pill text-white d-inline-flex align-items-center gap-1"
+                                              style="background-color: {{ task.project.color }};">
+                                            <i class="bi {{ task.project.icon | project_icon }}"></i>
+                                            <span>{{ task.project.name }}</span>
+                                        </span>
+                                    {% endif %}
+                                    {% if task.priority == 'urgente' %}
+                                        <span class="badge bg-danger rounded-pill">Urgente</span>
+                                    {% elif task.priority == 'alta' %}
+                                        <span class="badge bg-warning text-dark rounded-pill">Alta</span>
+                                    {% elif task.priority == 'media' %}
+                                        <span class="badge bg-primary bg-opacity-75 rounded-pill">Media</span>
+                                    {% else %}
+                                        <span class="badge bg-secondary bg-opacity-75 rounded-pill">Baja</span>
+                                    {% endif %}
+                                </div>
+                                <small class="text-muted">
+                                    Estado: <strong>{{ task.status | replace('_', ' ') | capitalize }}</strong>
+                                    {% if task.due_date %}
+                                        · <i class="bi bi-calendar-event ms-1"></i> Vence: {{ task.due_date.strftime('%d/%m/%Y %H:%M') if task.due_date.hour or task.due_date.minute else task.due_date.strftime('%d/%m/%Y') }}
+                                    {% endif %}
+                                </small>
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center gap-2 ms-5 ms-sm-0">
+                            <a href="{{ url_for('tasks.edit_task', task_id=task.id) }}" class="btn btn-sm btn-light border rounded-3">
+                                <i class="bi bi-pencil"></i>
+                            </a>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <div class="text-center py-4">
+                <p class="text-muted mb-2">No tienes tareas pendientes ni en progreso en este momento.</p>
+                <a href="{{ url_for('tasks.create_task') }}" class="btn btn-sm btn-primary rounded-3">
+                    <i class="bi bi-plus-lg me-1"></i>Crear primera tarea
+                </a>
+            </div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

@@ -44,7 +44,7 @@ class User(UserMixin, db.Model):
 
     def set_password(self, password: str) -> None:
         """Genera y almacena el hash seguro de la contraseña."""
-        self.password_hash = generate_password_hash(password)
+        self.password_hash = generate_password_hash(password, method="pbkdf2:sha256")
 
     def check_password(self, password: str) -> bool:
         """Verifica si la contraseña ingresada coincide con el hash almacenado."""

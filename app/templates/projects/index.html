@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Encabezado de la sección de Proyectos -->
+<div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1">Mis Emprendimientos</h2>
+        <p class="text-muted mb-0">Gestiona tus proyectos, colores identificatorios e íconos visuales.</p>
+    </div>
+    <div class="d-flex gap-2">
+        <a href="{{ url_for('projects.create_project') }}" class="btn btn-primary rounded-3 d-flex align-items-center gap-2">
+            <i class="bi bi-plus-lg"></i>
+            <span>Nuevo Emprendimiento</span>
+        </a>
+    </div>
+</div>
+
+<!-- Listado de Emprendimientos en tarjetas mobile-first -->
+{% if projects %}
+<div class="row g-3 g-md-4">
+    {% for project in projects %}
+        {% set stats = project_stats.get(project.id, {'total': 0, 'pending': 0, 'all_associated': 0}) %}
+        <div class="col-12 col-md-6 col-xl-4">
+            <div class="card pepito-card h-100 overflow-hidden" style="border-top: 6px solid {{ project.color }};">
+                <div class="card-body p-4 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex align-items-start justify-content-between gap-2 mb-3">
+                            <div class="d-flex align-items-center gap-3">
+                                <!-- Ícono real del emprendimiento renderizado con Bootstrap Icons -->
+                                <span class="rounded-3 d-inline-flex align-items-center justify-content-center text-white shadow-sm"
+                                      style="width: 44px; height: 44px; font-size: 1.3rem; background-color: {{ project.color }};">
+                                    <i class="bi {{ project.icon | project_icon }}"></i>
+                                </span>
+                                <div>
+                                    <h5 class="fw-bold mb-0">{{ project.name }}</h5>
+                                    <small class="text-muted"><code>{{ project.slug }}</code></small>
+                                </div>
+                            </div>
+                            <span class="badge rounded-pill px-2 py-1 text-white" style="background-color: {{ project.color }};">
+                                {{ project.color }}
+                            </span>
+                        </div>
+
+                        <p class="text-muted small mb-3">
+                            {{ project.description if project.description else 'Sin descripción registrada.' }}
+                        </p>
+
+                        <!-- Resumen de tareas del proyecto -->
+                        <div class="d-flex align-items-center justify-content-between bg-light rounded-3 px-3 py-2 mb-3 small">
+                            <span>
+                                <i class="bi bi-hourglass-split text-warning me-1"></i>
+                                <strong>{{ stats.pending }}</strong> pendiente(s) / activa(s)
+                            </span>
+                            <span class="text-muted">
+                                Total: <strong>{{ stats.total }}</strong>
+                            </span>
+                        </div>
+                    </div>
+
+                    <!-- Acciones de la tarjeta -->
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-3 border-top">
+                        <div class="d-flex gap-2">
+                            <a href="{{ url_for('tasks.list_tasks', project_id=project.id) }}"
+                               class="btn btn-sm btn-outline-secondary rounded-3">
+                                <i class="bi bi-list-task me-1"></i>Ver tareas
+                            </a>
+                            <a href="{{ url_for('tasks.create_task', project_id=project.id) }}"
+                               class="btn btn-sm btn-outline-primary rounded-3"
+                               title="Crear tarea en este proyecto">
+                                <i class="bi bi-plus-circle"></i>
+                            </a>
+                        </div>
+
+                        <div class="d-flex gap-2">
+                            <a href="{{ url_for('projects.edit_project', project_id=project.id) }}"
+                               class="btn btn-sm btn-light border rounded-3">
+                                <i class="bi bi-pencil-square me-1"></i>Editar
+                            </a>
+
+                            {% if stats.all_associated == 0 %}
+                                <form method="POST"
+                                      action="{{ url_for('projects.delete_project', project_id=project.id) }}"
+                                      onsubmit="return confirm('¿Estás segura de que deseas eliminar el emprendimiento {{ project.name }}?');">
+                                    <button type="submit" class="btn btn-sm btn-outline-danger rounded-3" title="Eliminar proyecto sin tareas">
+                                        <i class="bi bi-trash"></i>
+                                    </button>
+                                </form>
+                            {% else %}
+                                <button type="button"
+                                        class="btn btn-sm btn-outline-secondary rounded-3 opacity-50"
+                                        title="No se puede eliminar porque tiene {{ stats.all_associated }} tarea(s) asociada(s)"
+                                        disabled>
+                                    <i class="bi bi-lock-fill"></i>
+                                </button>
+                            {% endif %}
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    {% endfor %}
+</div>
+{% else %}
+<div class="card pepito-card">
+    <div class="card-body p-5 text-center">
+        <i class="bi bi-layers fs-1 text-muted mb-3 d-block"></i>
+        <h5 class="fw-bold">No hay emprendimientos creados todavía</h5>
+        <p class="text-muted mb-3">Crea tu primer emprendimiento para comenzar a organizar tus tareas.</p>
+        <a href="{{ url_for('projects.create_project') }}" class="btn btn-primary rounded-3">
+            <i class="bi bi-plus-lg me-1"></i>Crear Emprendimiento
+        </a>
+    </div>
+</div>
+{% endif %}
+{% endblock %}

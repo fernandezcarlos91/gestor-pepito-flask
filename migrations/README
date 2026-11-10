@@ -1,0 +1,10 @@
+Configuración de migraciones de base de datos con Flask-Migrate (Alembic) para Gestor Pepito.
+
+Comandos estándar de ciclo de vida de migraciones:
+    flask db init
+    flask db migrate -m "inicial"
+    flask db upgrade
+
+Para poblar los datos iniciales (Marcia Guzmán + 3 emprendimientos):
+    flask seed
+

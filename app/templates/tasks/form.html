@@ -1,0 +1,123 @@
+{% extends "base.html" %}
+
+{% block content %}
+<div class="row justify-content-center">
+    <div class="col-12 col-lg-8 col-xl-7">
+        <!-- Encabezado -->
+        <div class="d-flex align-items-center justify-content-between mb-4">
+            <div>
+                <h2 class="fw-bold mb-1">
+                    {{ 'Editar Tarea' if is_edit else 'Nueva Tarea' }}
+                </h2>
+                <p class="text-muted mb-0">
+                    Asigna la tarea a uno de tus emprendimientos y define su prioridad y estado.
+                </p>
+            </div>
+            <a href="{{ url_for('tasks.list_tasks') }}" class="btn btn-outline-secondary rounded-3">
+                <i class="bi bi-arrow-left me-1"></i>Volver
+            </a>
+        </div>
+
+        <div class="card pepito-card">
+            <div class="card-body p-4 p-md-5">
+                {% set current_title = form_data.get('title', task.title if is_edit else '') %}
+                {% set current_desc = form_data.get('description', task.description if is_edit and task.description else '') %}
+                {% set current_project_id = form_data.get('project_id', task.project_id if is_edit else '') | int %}
+                {% set current_priority = form_data.get('priority', task.priority if is_edit else 'media') %}
+                {% set current_status = form_data.get('status', task.status if is_edit else 'pendiente') %}
+                {% set default_due = task.due_date.strftime('%Y-%m-%dT%H:%M') if is_edit and task.due_date else '' %}
+                {% set current_due = form_data.get('due_date', default_due) %}
+
+                <form method="POST" novalidate>
+                    <!-- Título de la tarea -->
+                    <div class="mb-3">
+                        <label for="title" class="form-label fw-semibold">Título de la tarea *</label>
+                        <input
+                            type="text"
+                            class="form-control"
+                            id="title"
+                            name="title"
+                            placeholder="Ej: Preparar cotización de juegos inflables para el sábado"
+                            value="{{ current_title }}"
+                            required
+                            autofocus
+                        >
+                    </div>
+
+                    <!-- Emprendimiento (Proyecto) -->
+                    <div class="mb-3">
+                        <label for="project_id" class="form-label fw-semibold">Emprendimiento / Proyecto *</label>
+                        <select class="form-select" id="project_id" name="project_id" required>
+                            <option value="" disabled {% if not current_project_id %}selected{% endif %}>
+                                Selecciona un emprendimiento...
+                            </option>
+                            {% for proj in projects %}
+                                <option value="{{ proj.id }}" {% if current_project_id == proj.id %}selected{% endif %}>
+                                    {{ proj.name }} ({{ proj.color }})
+                                </option>
+                            {% endfor %}
+                        </select>
+                    </div>
+
+                    <!-- Prioridad, Estado y Fecha de vencimiento -->
+                    <div class="row g-3 mb-3">
+                        <div class="col-12 col-sm-4">
+                            <label for="priority" class="form-label fw-semibold">Prioridad</label>
+                            <select class="form-select" id="priority" name="priority">
+                                <option value="baja" {% if current_priority == 'baja' %}selected{% endif %}>Baja</option>
+                                <option value="media" {% if current_priority == 'media' %}selected{% endif %}>Media</option>
+                                <option value="alta" {% if current_priority == 'alta' %}selected{% endif %}>Alta</option>
+                                <option value="urgente" {% if current_priority == 'urgente' %}selected{% endif %}>Urgente</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-sm-4">
+                            <label for="status" class="form-label fw-semibold">Estado</label>
+                            <select class="form-select" id="status" name="status">
+                                <option value="pendiente" {% if current_status == 'pendiente' %}selected{% endif %}>Pendiente</option>
+                                <option value="en_progreso" {% if current_status == 'en_progreso' %}selected{% endif %}>En progreso</option>
+                                <option value="completada" {% if current_status == 'completada' %}selected{% endif %}>Completada</option>
+                            </select>
+                        </div>
+
+                        <div class="col-12 col-sm-4">
+                            <label for="due_date" class="form-label fw-semibold">Fecha límite <span class="text-muted fw-normal small">(opcional)</span></label>
+                            <input
+                                type="datetime-local"
+                                class="form-control"
+                                id="due_date"
+                                name="due_date"
+                                value="{{ current_due }}"
+                            >
+                        </div>
+                    </div>
+
+                    <!-- Descripción detallada -->
+                    <div class="mb-4">
+                        <label for="description" class="form-label fw-semibold">Descripción / Notas <span class="text-muted fw-normal small">(opcional)</span></label>
+                        <textarea
+                            class="form-control"
+                            id="description"
+                            name="description"
+                            rows="4"
+                            placeholder="Detalles adicionales, contacto del cliente, materiales requeridos..."
+                        >{{ current_desc }}</textarea>
+                    </div>
+
+                    <!-- Botones de acción -->
+                    <div class="d-flex align-items-center justify-content-end gap-2 pt-2 border-top">
+                        <a href="{{ url_for('tasks.list_tasks') }}" class="btn btn-light border rounded-3">
+                            Cancelar
+                        </a>
+                        <button type="submit" class="btn btn-primary rounded-3 px-4">
+                            <i class="bi bi-check2-circle me-1"></i>
+                            {{ 'Guardar Cambios' if is_edit else 'Crear Tarea' }}
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+

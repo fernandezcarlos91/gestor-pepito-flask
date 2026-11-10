@@ -1,41 +1,62 @@
 /*
  * Hoja de estilos principal de Gestor Pepito.
- * Define las paletas de temas (default, ocean, forest, sunset, emprendedora),
- * la barra lateral oscura en desktop y las tarjetas modernas redondeadas.
+ * Define las paletas de los 5 temas (default, ocean, forest, sunset, emprendedora)
+ * garantizando alto contraste en la barra lateral (ítems activos, inactivos, hover y textos)
+ * y estilos para el selector visual de íconos de proyectos.
  */
 
 :root,
 [data-theme="default"] {
     --sidebar-bg: #111827;
+    --sidebar-text: #F8FAFC;
+    --sidebar-muted: #CBD5E1;
+    --sidebar-hover-bg: rgba(255, 255, 255, 0.14);
     --sidebar-accent: #6366F1;
+    --sidebar-active-text: #FFFFFF;
     --main-bg: #F3F4F6;
     --card-bg: #FFFFFF;
 }
 
 [data-theme="ocean"] {
-    --sidebar-bg: #0F172A;
-    --sidebar-accent: #0EA5E9;
+    --sidebar-bg: #0B192C;
+    --sidebar-text: #F0F9FF;
+    --sidebar-muted: #BAE6FD;
+    --sidebar-hover-bg: rgba(14, 165, 233, 0.22);
+    --sidebar-accent: #0284C7;
+    --sidebar-active-text: #FFFFFF;
     --main-bg: #F0F9FF;
     --card-bg: #FFFFFF;
 }
 
 [data-theme="forest"] {
     --sidebar-bg: #06281E;
-    --sidebar-accent: #10B981;
+    --sidebar-text: #ECFDF5;
+    --sidebar-muted: #A7F3D0;
+    --sidebar-hover-bg: rgba(16, 185, 129, 0.22);
+    --sidebar-accent: #059669;
+    --sidebar-active-text: #FFFFFF;
     --main-bg: #ECFDF5;
     --card-bg: #FFFFFF;
 }
 
 [data-theme="sunset"] {
-    --sidebar-bg: #27120B;
-    --sidebar-accent: #F97316;
+    --sidebar-bg: #2A120A;
+    --sidebar-text: #FFF7ED;
+    --sidebar-muted: #FED7AA;
+    --sidebar-hover-bg: rgba(249, 115, 22, 0.22);
+    --sidebar-accent: #EA580C;
+    --sidebar-active-text: #FFFFFF;
     --main-bg: #FFF7ED;
     --card-bg: #FFFFFF;
 }
 
 [data-theme="emprendedora"] {
-    --sidebar-bg: #2E1065;
-    --sidebar-accent: #EC4899;
+    --sidebar-bg: #240B4C;
+    --sidebar-text: #FDF4FF;
+    --sidebar-muted: #E9D5FF;
+    --sidebar-hover-bg: rgba(236, 72, 153, 0.24);
+    --sidebar-accent: #DB2777;
+    --sidebar-active-text: #FFFFFF;
     --main-bg: #FDF4FF;
     --card-bg: #FFFFFF;
 }
@@ -50,20 +71,29 @@ body {
 /* Barra superior móvil */
 .mobile-topbar {
     background-color: var(--sidebar-bg);
-    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    color: var(--sidebar-text);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.15);
 }
 
-/* Contenedor principal y Sidebar */
+/* Contenedor principal y Sidebar con variables forzadas sobre offcanvas de Bootstrap */
 .app-wrapper {
     min-height: 100vh;
 }
 
-.app-sidebar {
+.app-sidebar,
+.offcanvas-lg.app-sidebar {
     width: 280px;
     min-height: 100vh;
-    background-color: var(--sidebar-bg);
-    color: #F9FAFB;
+    background-color: var(--sidebar-bg) !important;
+    color: var(--sidebar-text) !important;
+    --bs-offcanvas-bg: var(--sidebar-bg);
+    --bs-offcanvas-color: var(--sidebar-text);
     flex-shrink: 0;
+    border-right: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.sidebar-muted-text {
+    color: var(--sidebar-muted) !important;
 }
 
 .brand-badge {
@@ -76,11 +106,12 @@ body {
     align-items: center;
     justify-content: center;
     font-size: 1.1rem;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.25);
 }
 
 .user-profile-box {
-    background-color: rgba(255, 255, 255, 0.06);
-    border: 1px solid rgba(255, 255, 255, 0.08);
+    background-color: rgba(255, 255, 255, 0.09);
+    border: 1px solid rgba(255, 255, 255, 0.16);
 }
 
 .avatar-circle {
@@ -92,27 +123,46 @@ body {
     flex-shrink: 0;
 }
 
-/* Enlaces del menú lateral */
-.sidebar-link {
-    color: rgba(255, 255, 255, 0.72);
+/* Enlaces del menú lateral: alto contraste garantizado en ítems inactivos, hover y activo */
+.app-sidebar .nav-link.sidebar-link {
+    color: var(--sidebar-text) !important;
     border-radius: 0.75rem;
-    padding: 0.65rem 1rem;
+    padding: 0.7rem 1rem;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 0.8rem;
     font-weight: 500;
-    transition: all 0.2s ease;
+    font-size: 0.96rem;
+    transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
 }
 
-.sidebar-link:hover {
-    color: #FFFFFF;
-    background-color: rgba(255, 255, 255, 0.08);
+.app-sidebar .nav-link.sidebar-link i {
+    font-size: 1.15rem;
+    color: var(--sidebar-muted);
+    transition: color 0.18s ease;
 }
 
-.sidebar-link.active {
+.app-sidebar .nav-link.sidebar-link:hover,
+.app-sidebar .nav-link.sidebar-link:focus-visible {
+    color: #FFFFFF !important;
+    background-color: var(--sidebar-hover-bg) !important;
+    transform: translateX(3px);
+}
+
+.app-sidebar .nav-link.sidebar-link:hover i,
+.app-sidebar .nav-link.sidebar-link:focus-visible i {
     color: #FFFFFF;
-    background-color: var(--sidebar-accent);
-    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.app-sidebar .nav-link.sidebar-link.active {
+    color: var(--sidebar-active-text) !important;
+    background-color: var(--sidebar-accent) !important;
+    font-weight: 600;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.3);
+}
+
+.app-sidebar .nav-link.sidebar-link.active i {
+    color: var(--sidebar-active-text) !important;
 }
 
 /* Indicadores de colores de los emprendimientos */
@@ -144,4 +194,55 @@ body {
     display: flex;
     align-items: center;
     justify-content: center;
+}
+
+/* Grilla del selector visual de íconos para Proyectos */
+.icon-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(105px, 1fr));
+    gap: 0.6rem;
+}
+
+.icon-option-btn {
+    background-color: #FFFFFF;
+    border: 2px solid #E5E7EB;
+    border-radius: 0.85rem;
+    padding: 0.65rem 0.4rem;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.3rem;
+    color: #374151;
+    cursor: pointer;
+    transition: all 0.15s ease;
+    text-align: center;
+}
+
+.icon-option-btn i {
+    font-size: 1.4rem;
+    line-height: 1;
+}
+
+.icon-option-btn span {
+    font-size: 0.73rem;
+    font-weight: 500;
+    line-height: 1.1;
+}
+
+.icon-option-btn:hover {
+    border-color: #9CA3AF;
+    background-color: #F9FAFB;
+    transform: translateY(-1px);
+}
+
+.icon-option-btn.selected {
+    border-color: var(--sidebar-accent);
+    background-color: rgba(99, 102, 241, 0.08);
+    color: #111827;
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+}
+
+.icon-option-btn.selected span {
+    font-weight: 700;
 }

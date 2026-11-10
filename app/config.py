@@ -1,6 +1,12 @@
 """
 Configuración central de la aplicación Flask Gestor Pepito.
-Carga variables desde el archivo .env y define parámetros de base de datos y servicios.
+Carga variables desde el archivo .env y construye la URI de conexión a MySQL:
+mysql+pymysql://USUARIO:PASSWORD@HOST:PUERTO/gestor_pepito
+
+Comandos de migración con Flask-Migrate:
+    flask db init
+    flask db migrate -m "inicial"
+    flask db upgrade
 """
 import os
 from dotenv import load_dotenv
@@ -9,17 +15,35 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
+def build_database_uri() -> str:
+    """
+    Obtiene la URI de base de datos desde DATABASE_URL o la construye
+    a partir de MYSQL_USER, MYSQL_PASSWORD, MYSQL_HOST, MYSQL_PORT y MYSQL_DATABASE.
+    """
+    database_url = os.environ.get("DATABASE_URL")
+    if database_url:
+        return database_url
+
+    mysql_user = os.environ.get("MYSQL_USER", "USUARIO")
+    mysql_password = os.environ.get("MYSQL_PASSWORD", "PASSWORD")
+    mysql_host = os.environ.get("MYSQL_HOST", "localhost")
+    mysql_port = os.environ.get("MYSQL_PORT", "3306")
+    mysql_database = os.environ.get("MYSQL_DATABASE", "gestor_pepito")
+
+    return (
+        f"mysql+pymysql://{mysql_user}:{mysql_password}"
+        f"@{mysql_host}:{mysql_port}/{mysql_database}"
+    )
+
+
 class Config:
     """Clase de configuración base para la aplicación."""
 
-    # Clave secreta para proteger sesiones y formularios
-    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key-gestor-pepito-2026")
+    # Clave secreta para proteger sesiones y mensajes flash
+    SECRET_KEY = os.environ.get("SECRET_KEY", "dev-secret-key-gestor-pepito")
 
     # URI de conexión a MySQL mediante PyMySQL
-    SQLALCHEMY_DATABASE_URI = os.environ.get(
-        "DATABASE_URL",
-        "mysql+pymysql://root:password@localhost:3306/gestor_pepito_db",
-    )
+    SQLALCHEMY_DATABASE_URI = build_database_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
     # Temas visuales disponibles en la plataforma
