@@ -49,6 +49,10 @@ class Config:
     # Temas visuales disponibles en la plataforma
     AVAILABLE_THEMES = ["default", "ocean", "forest", "sunset", "emprendedora"]
 
+    # Configuración para subida de avatares de usuario (máx. 2 MB)
+    MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024
+    ALLOWED_AVATAR_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
+
     # Configuración futura para la API de Google Gemini
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")

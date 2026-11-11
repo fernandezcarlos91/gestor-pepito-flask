@@ -42,13 +42,14 @@
 
                 <!-- Tarjeta de perfil de la usuaria (Avatar + Nombre + Email) -->
                 <div class="user-profile-box mx-3 my-2 p-3 rounded-4 d-flex align-items-center gap-3">
-                    <div class="avatar-circle d-flex align-items-center justify-content-center fw-bold">
+                    <div class="avatar-circle d-flex align-items-center justify-content-center fw-bold overflow-hidden">
                         {% if current_user is defined and current_user.is_authenticated and current_user.avatar_url %}
-                            <img src="{{ current_user.avatar_url }}" alt="Avatar de {{ current_user.full_name }}" class="rounded-circle w-100 h-100 object-fit-cover">
+                            {% set avatar_src = current_user.avatar_url if current_user.avatar_url.startswith(('http://', 'https://', '/')) else url_for('static', filename=current_user.avatar_url) %}
+                            <img src="{{ avatar_src }}" alt="Avatar de {{ current_user.full_name }}" class="rounded-circle w-100 h-100" style="object-fit: cover;">
                         {% elif current_user is defined and current_user.is_authenticated and current_user.full_name %}
                             {{ current_user.full_name[:2] | upper }}
                         {% else %}
-                            MG
+                            MA
                         {% endif %}
                     </div>
                     <div class="overflow-hidden">

@@ -20,3 +20,6 @@ client_secret*.json
 .DS_Store
 .vscode/
 .idea/
+app/static/uploads/avatars/*
+app/static/uploads/avatars/*
+!app/static/uploads/avatars/.gitkeep

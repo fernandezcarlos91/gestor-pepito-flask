@@ -1,0 +1,343 @@
+{% extends "base.html" %}
+
+{% block content %}
+<!-- Encabezado del módulo de Ajustes y Personalización -->
+<div class="d-flex flex-column flex-md-row align-items-md-center justify-content-between mb-4 gap-3">
+    <div>
+        <h2 class="fw-bold mb-1">
+            <i class="bi bi-sliders me-2 text-primary"></i>Ajustes y Personalización
+        </h2>
+        <p class="text-muted mb-0">
+            Personaliza el tema visual de Gestor Pepito, tu foto de perfil, tus datos personales y tu contraseña.
+        </p>
+    </div>
+    <div>
+        <a href="{{ url_for('dashboard.index') }}" class="btn btn-outline-secondary rounded-3">
+            <i class="bi bi-arrow-left me-1"></i>Ir al Dashboard
+        </a>
+    </div>
+</div>
+
+<!-- 1. Selector Visual de Tema (5 paletas) -->
+<div class="card pepito-card mb-4">
+    <div class="card-body p-4">
+        <div class="d-flex flex-wrap align-items-center justify-content-between mb-3 gap-2">
+            <div>
+                <h5 class="fw-bold mb-1">
+                    <i class="bi bi-palette-fill me-2 text-primary"></i>Tema Visual de la Aplicación
+                </h5>
+                <p class="text-muted small mb-0">
+                    Elige entre los 5 temas disponibles. El cambio se guarda en tu perfil y actualiza la barra lateral y el panel.
+                </p>
+            </div>
+            <span class="badge bg-dark rounded-pill px-3 py-2">
+                Tema actual: <strong id="selectedThemeBadge">{{ current_user.theme or 'default' }}</strong>
+            </span>
+        </div>
+
+        <form method="POST" action="{{ url_for('settings.update_theme') }}">
+            <input type="hidden" id="themeInput" name="theme" value="{{ current_user.theme or 'default' }}">
+
+            <div class="theme-picker-grid mb-4" role="radiogroup" aria-label="Selector de tema visual">
+                {% for item in themes %}
+                    {% set is_active = (current_user.theme or 'default') == item.id %}
+                    <button
+                        type="button"
+                        class="theme-option-card {% if is_active %}selected{% endif %}"
+                        data-theme-id="{{ item.id }}"
+                        onclick="selectAppTheme('{{ item.id }}', this)"
+                        aria-pressed="{{ 'true' if is_active else 'false' }}"
+                    >
+                        <!-- Muestra visual de colores del tema (Sidebar + Acento + Fondo) -->
+                        <div class="theme-swatch-preview mb-3">
+                            <div style="width: 35%; background-color: {{ item.sidebar_bg }};"
+                                 class="d-flex flex-column justify-content-center align-items-center gap-1 p-1">
+                                <span style="width: 18px; height: 6px; border-radius: 3px; background-color: {{ item.accent }};"></span>
+                                <span style="width: 18px; height: 4px; border-radius: 2px; background-color: rgba(255,255,255,0.45);"></span>
+                            </div>
+                            <div style="width: 65%; background-color: {{ item.main_bg }};"
+                                 class="p-2 d-flex flex-column justify-content-between">
+                                <div class="d-flex align-items-center justify-content-between">
+                                    <span style="width: 24px; height: 8px; border-radius: 4px; background-color: {{ item.accent }};"></span>
+                                    <i class="bi {{ item.icon }}" style="color: {{ item.accent }}; font-size: 0.9rem;"></i>
+                                </div>
+                                <div class="bg-white rounded-1 border" style="height: 14px;"></div>
+                            </div>
+                        </div>
+
+                        <div class="d-flex align-items-center justify-content-between mb-1">
+                            <span class="fw-bold text-dark">{{ item.name }}</span>
+                            {% if is_active %}
+                                <span class="badge bg-success rounded-pill small">Activo</span>
+                            {% endif %}
+                        </div>
+                        <p class="text-muted small mb-0">{{ item.description }}</p>
+                    </button>
+                {% endfor %}
+            </div>
+
+            <div class="d-flex justify-content-end border-top pt-3">
+                <button type="submit" class="btn btn-primary rounded-3 px-4">
+                    <i class="bi bi-check2-circle me-1"></i>Guardar Tema
+                </button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<!-- 2. Avatar de Usuario (Subida local) -->
+<div class="card pepito-card mb-4">
+    <div class="card-body p-4">
+        <h5 class="fw-bold mb-1">
+            <i class="bi bi-person-bounding-box me-2 text-primary"></i>Foto de Perfil (Avatar)
+        </h5>
+        <p class="text-muted small mb-4">
+            Sube una imagen desde tu dispositivo (PNG, JPG, JPEG o WEBP, máximo 2 MB). Si no tienes imagen, se mostrarán tus iniciales en la barra lateral.
+        </p>
+
+        <div class="row g-4 align-items-center">
+            <!-- Vista previa del avatar actual -->
+            <div class="col-12 col-md-4 col-lg-3 d-flex flex-column align-items-center text-center border-end-md">
+                <div class="settings-avatar-preview mb-2">
+                    {% if current_user.avatar_url %}
+                        {% set current_avatar_src = current_user.avatar_url if current_user.avatar_url.startswith(('http://', 'https://', '/')) else url_for('static', filename=current_user.avatar_url) %}
+                        <img id="avatarPreviewImg" src="{{ current_avatar_src }}" alt="Avatar de {{ current_user.full_name }}" class="w-100 h-100" style="object-fit: cover;">
+                    {% else %}
+                        <span id="avatarPreviewInitials">{{ current_user.full_name[:2] | upper if current_user.full_name else 'MA' }}</span>
+                    {% endif %}
+                </div>
+                <span class="fw-semibold small">{{ current_user.full_name }}</span>
+                <small class="text-muted">
+                    {{ 'Imagen personalizada activa' if current_user.avatar_url else 'Mostrando iniciales (' ~ (current_user.full_name[:2] | upper if current_user.full_name else 'MA') ~ ')' }}
+                </small>
+
+                {% if current_user.avatar_url %}
+                    <form method="POST" action="{{ url_for('settings.update_avatar') }}" class="mt-2">
+                        <input type="hidden" name="action" value="remove">
+                        <button type="submit" class="btn btn-sm btn-outline-danger rounded-3">
+                            <i class="bi bi-trash3 me-1"></i>Quitar avatar y usar iniciales
+                        </button>
+                    </form>
+                {% endif %}
+            </div>
+
+            <!-- Formulario de subida de archivo local -->
+            <div class="col-12 col-md-8 col-lg-9">
+                <form method="POST" action="{{ url_for('settings.update_avatar') }}" enctype="multipart/form-data">
+                    <input type="hidden" name="action" value="upload">
+
+                    <div class="mb-3">
+                        <label for="avatar_file" class="form-label fw-semibold">
+                            Subir archivo de imagen
+                        </label>
+                        <input
+                            type="file"
+                            class="form-control"
+                            id="avatar_file"
+                            name="avatar_file"
+                            accept=".png,.jpg,.jpeg,.webp,image/png,image/jpeg,image/webp"
+                            onchange="validateAvatarFileSize(this)"
+                        >
+                        <div class="form-text">
+                            Formatos permitidos: <strong>PNG, JPG, JPEG, WEBP</strong> · Tamaño máximo: <strong>2 MB</strong>.
+                        </div>
+                        <div id="avatarSizeWarning" class="text-danger small fw-semibold mt-1 d-none">
+                            <i class="bi bi-exclamation-triangle-fill me-1"></i>El archivo seleccionado supera los 2 MB permitidos.
+                        </div>
+                    </div>
+
+                    <div class="d-flex justify-content-end pt-2 border-top">
+                        <button type="submit" class="btn btn-primary rounded-3 px-4" id="avatarSubmitBtn">
+                            <i class="bi bi-cloud-arrow-up-fill me-1"></i>Actualizar Avatar
+                        </button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 3. Datos del Perfil y 4. Cambio de Contraseña en fila -->
+<div class="row g-4">
+    <!-- Tarjeta de Datos Personales -->
+    <div class="col-12 col-lg-6">
+        <div class="card pepito-card h-100">
+            <div class="card-body p-4 d-flex flex-column justify-content-between">
+                <div>
+                    <h5 class="fw-bold mb-1">
+                        <i class="bi bi-person-lines-fill me-2 text-primary"></i>Datos del Perfil
+                    </h5>
+                    <p class="text-muted small mb-4">
+                        Actualiza tu nombre completo y tu correo electrónico de acceso.
+                    </p>
+
+                    <form method="POST" action="{{ url_for('settings.update_profile') }}" id="profileForm">
+                        <div class="mb-3">
+                            <label for="full_name" class="form-label fw-semibold">Nombre Completo *</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-person"></i></span>
+                                <input
+                                    type="text"
+                                    class="form-control"
+                                    id="full_name"
+                                    name="full_name"
+                                    value="{{ current_user.full_name }}"
+                                    placeholder="Ej: Marcia Guzmán"
+                                    maxlength="120"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="email" class="form-label fw-semibold">Correo Electrónico *</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-envelope"></i></span>
+                                <input
+                                    type="email"
+                                    class="form-control"
+                                    id="email"
+                                    name="email"
+                                    value="{{ current_user.email }}"
+                                    placeholder="marcia@gestorpepito.cl"
+                                    maxlength="120"
+                                    required
+                                >
+                            </div>
+                            <div class="form-text">Debe ser único en el sistema. Lo usarás para iniciar sesión.</div>
+                        </div>
+
+                        <div class="d-flex justify-content-end border-top pt-3">
+                            <button type="submit" class="btn btn-primary rounded-3 px-4">
+                                <i class="bi bi-floppy me-1"></i>Guardar Perfil
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tarjeta de Cambio de Contraseña -->
+    <div class="col-12 col-lg-6">
+        <div class="card pepito-card h-100">
+            <div class="card-body p-4 d-flex flex-column justify-content-between">
+                <div>
+                    <h5 class="fw-bold mb-1">
+                        <i class="bi bi-shield-lock-fill me-2 text-primary"></i>Cambiar Contraseña
+                    </h5>
+                    <p class="text-muted small mb-4">
+                        Ingresa tu contraseña actual para confirmar el cambio.
+                    </p>
+
+                    <form method="POST" action="{{ url_for('settings.update_password') }}" id="passwordForm">
+                        <div class="mb-3">
+                            <label for="current_password" class="form-label fw-semibold">Contraseña Actual *</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-key"></i></span>
+                                <input
+                                    type="password"
+                                    class="form-control"
+                                    id="current_password"
+                                    name="current_password"
+                                    placeholder="Ingresa tu contraseña actual"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <div class="mb-3">
+                            <label for="new_password" class="form-label fw-semibold">Nueva Contraseña *</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-lock"></i></span>
+                                <input
+                                    type="password"
+                                    class="form-control"
+                                    id="new_password"
+                                    name="new_password"
+                                    placeholder="Mínimo 6 caracteres"
+                                    minlength="6"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <div class="mb-4">
+                            <label for="confirm_password" class="form-label fw-semibold">Confirmar Nueva Contraseña *</label>
+                            <div class="input-group">
+                                <span class="input-group-text bg-light"><i class="bi bi-lock-fill"></i></span>
+                                <input
+                                    type="password"
+                                    class="form-control"
+                                    id="confirm_password"
+                                    name="confirm_password"
+                                    placeholder="Repite la nueva contraseña"
+                                    minlength="6"
+                                    required
+                                >
+                            </div>
+                        </div>
+
+                        <div class="d-flex justify-content-end border-top pt-3">
+                            <button type="submit" class="btn btn-primary rounded-3 px-4">
+                                <i class="bi bi-key-fill me-1"></i>Actualizar Contraseña
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+/**
+ * Selecciona visualmente una tarjeta de tema, actualiza el campo oculto
+ * y previsualiza el tema en vivo en el documento antes de guardar.
+ */
+function selectAppTheme(themeId, cardElement) {
+    const themeInput = document.getElementById("themeInput");
+    const badge = document.getElementById("selectedThemeBadge");
+
+    if (themeInput) {
+        themeInput.value = themeId;
+    }
+    if (badge) {
+        badge.textContent = themeId;
+    }
+
+    // Vista previa instantánea en el contenedor raíz
+    document.documentElement.setAttribute("data-theme", themeId);
+
+    document.querySelectorAll(".theme-option-card").forEach((card) => {
+        card.classList.remove("selected");
+        card.setAttribute("aria-pressed", "false");
+    });
+
+    if (cardElement) {
+        cardElement.classList.add("selected");
+        cardElement.setAttribute("aria-pressed", "true");
+    }
+}
+
+/**
+ * Valida en el cliente que el archivo seleccionado no supere los 2 MB.
+ */
+function validateAvatarFileSize(fileInput) {
+    const warningEl = document.getElementById("avatarSizeWarning");
+    const submitBtn = document.getElementById("avatarSubmitBtn");
+    const maxBytes = 2 * 1024 * 1024;
+
+    if (fileInput.files && fileInput.files[0]) {
+        if (fileInput.files[0].size > maxBytes) {
+            if (warningEl) warningEl.classList.remove("d-none");
+            if (submitBtn) submitBtn.disabled = true;
+            return;
+        }
+    }
+    if (warningEl) warningEl.classList.add("d-none");
+    if (submitBtn) submitBtn.disabled = false;
+}
+</script>
+{% endblock %}
+

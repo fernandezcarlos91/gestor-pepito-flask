@@ -246,3 +246,58 @@ body {
 .icon-option-btn.selected span {
     font-weight: 700;
 }
+
+/* Selector visual de temas en Ajustes y Personalización */
+.theme-picker-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+    gap: 1rem;
+}
+
+.theme-option-card {
+    background-color: #FFFFFF;
+    border: 2px solid #E5E7EB;
+    border-radius: 1rem;
+    padding: 1rem;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    text-align: left;
+    position: relative;
+}
+
+.theme-option-card:hover {
+    border-color: #9CA3AF;
+    transform: translateY(-2px);
+    box-shadow: 0 6px 16px rgba(17, 24, 39, 0.08);
+}
+
+.theme-option-card.selected {
+    border-color: var(--sidebar-accent);
+    background-color: rgba(99, 102, 241, 0.04);
+    box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.18);
+}
+
+.theme-swatch-preview {
+    height: 54px;
+    border-radius: 0.65rem;
+    overflow: hidden;
+    display: flex;
+    border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+.settings-avatar-preview {
+    width: 96px;
+    height: 96px;
+    border-radius: 50%;
+    background-color: var(--sidebar-accent);
+    color: #FFFFFF;
+    font-size: 2rem;
+    font-weight: 700;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    flex-shrink: 0;
+    box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
+}
+
