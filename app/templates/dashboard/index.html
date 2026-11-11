@@ -183,6 +183,11 @@
                                     {% else %}
                                         <span class="badge bg-secondary bg-opacity-75 rounded-pill">Baja</span>
                                     {% endif %}
+                                    {% if task.subtasks_total > 0 %}
+                                        <span class="badge bg-light text-secondary border rounded-pill">
+                                            <i class="bi bi-list-check me-1"></i>{{ task.subtasks_completed }}/{{ task.subtasks_total }} completadas
+                                        </span>
+                                    {% endif %}
                                 </div>
                                 <small class="text-muted">
                                     Estado: <strong>{{ task.status | replace('_', ' ') | capitalize }}</strong>

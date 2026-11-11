@@ -10,7 +10,8 @@ PyMySQL==1.1.1
 cryptography==43.0.1
 python-dotenv==1.0.1
 
-# Futuras integraciones (IA Gemini y Google Calendar)
+# Integraciones de Inteligencia Artificial (Groq principal / Gemini legado) y Google Calendar
+groq>=0.11.0
 google-generativeai==0.8.3
 google-api-python-client==2.149.0
 google-auth-httplib2==0.2.0

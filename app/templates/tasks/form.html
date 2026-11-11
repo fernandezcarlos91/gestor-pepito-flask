@@ -99,10 +99,127 @@
                             class="form-control"
                             id="description"
                             name="description"
-                            rows="4"
+                            rows="3"
                             placeholder="Detalles adicionales, contacto del cliente, materiales requeridos..."
                         >{{ current_desc }}</textarea>
                     </div>
+
+                    <!-- Subtareas / Checklist dinámico -->
+                    <div class="mb-4 p-3 p-md-4 rounded-4 border bg-light bg-opacity-50">
+                        <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2 mb-3">
+                            <div>
+                                <label class="form-label fw-semibold mb-0">
+                                    <i class="bi bi-list-check me-1 text-primary"></i>Subtareas / Checklist
+                                    <span class="text-muted fw-normal small">(opcional)</span>
+                                </label>
+                                <p class="text-muted small mb-0">
+                                    Divide la tarea en pasos concretos. Puedes reordenarlos o marcar los ya completados.
+                                </p>
+                            </div>
+                            <button type="button" id="addSubtaskBtn" class="btn btn-sm btn-outline-primary rounded-3 d-inline-flex align-items-center gap-1 align-self-start align-self-sm-center">
+                                <i class="bi bi-plus-circle"></i>
+                                <span>Agregar subtarea</span>
+                            </button>
+                        </div>
+
+                        <div id="subtasksContainer" class="d-flex flex-column gap-2">
+                            {% if subtasks_data %}
+                                {% for sub in subtasks_data %}
+                                    <div class="subtask-input-row d-flex align-items-center gap-2 bg-white p-2 rounded-3 border">
+                                        <input type="hidden" name="subtask_id" value="{{ sub.id if sub.id else '' }}">
+                                        <input type="hidden" name="subtask_completed" class="subtask-completed-hidden" value="{{ '1' if sub.is_completed else '0' }}">
+                                        <span class="badge bg-light text-secondary border subtask-order-badge">#{{ loop.index }}</span>
+                                        <div class="form-check mb-0 d-flex align-items-center">
+                                            <input type="checkbox"
+                                                   class="form-check-input subtask-completed-check mt-0"
+                                                   {% if sub.is_completed %}checked{% endif %}
+                                                   title="Marcar paso como completado">
+                                        </div>
+                                        <input type="text"
+                                               name="subtask_title"
+                                               class="form-control form-control-sm border-0 shadow-none subtask-title-input {% if sub.is_completed %}text-decoration-line-through text-muted{% endif %}"
+                                               value="{{ sub.title }}"
+                                               placeholder="Ej: Confirmar stock de materiales..."
+                                               maxlength="200">
+                                        <div class="btn-group btn-group-sm flex-shrink-0" role="group" aria-label="Acciones de subtarea">
+                                            <button type="button" class="btn btn-light border move-subtask-up" title="Subir posición">
+                                                <i class="bi bi-arrow-up"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-light border move-subtask-down" title="Bajar posición">
+                                                <i class="bi bi-arrow-down"></i>
+                                            </button>
+                                            <button type="button" class="btn btn-outline-danger remove-subtask-btn" title="Quitar subtarea">
+                                                <i class="bi bi-trash"></i>
+                                            </button>
+                                        </div>
+                                    </div>
+                                {% endfor %}
+                            {% else %}
+                                <div class="subtask-input-row d-flex align-items-center gap-2 bg-white p-2 rounded-3 border">
+                                    <input type="hidden" name="subtask_id" value="">
+                                    <input type="hidden" name="subtask_completed" class="subtask-completed-hidden" value="0">
+                                    <span class="badge bg-light text-secondary border subtask-order-badge">#1</span>
+                                    <div class="form-check mb-0 d-flex align-items-center">
+                                        <input type="checkbox"
+                                               class="form-check-input subtask-completed-check mt-0"
+                                               title="Marcar paso como completado">
+                                    </div>
+                                    <input type="text"
+                                           name="subtask_title"
+                                           class="form-control form-control-sm border-0 shadow-none subtask-title-input"
+                                           value=""
+                                           placeholder="Ej: Confirmar stock de materiales..."
+                                           maxlength="200">
+                                    <div class="btn-group btn-group-sm flex-shrink-0" role="group" aria-label="Acciones de subtarea">
+                                        <button type="button" class="btn btn-light border move-subtask-up" title="Subir posición">
+                                            <i class="bi bi-arrow-up"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-light border move-subtask-down" title="Bajar posición">
+                                            <i class="bi bi-arrow-down"></i>
+                                        </button>
+                                        <button type="button" class="btn btn-outline-danger remove-subtask-btn" title="Quitar subtarea">
+                                            <i class="bi bi-trash"></i>
+                                        </button>
+                                    </div>
+                                </div>
+                            {% endif %}
+                        </div>
+
+                        <div id="subtasksEmptyHint" class="text-center py-2 text-muted small d-none">
+                            No hay subtareas agregadas. Haz clic en <strong>Agregar subtarea</strong> para añadir pasos.
+                        </div>
+                    </div>
+
+                    <!-- Plantilla para nuevas filas de subtareas -->
+                    <template id="subtaskRowTemplate">
+                        <div class="subtask-input-row d-flex align-items-center gap-2 bg-white p-2 rounded-3 border">
+                            <input type="hidden" name="subtask_id" value="">
+                            <input type="hidden" name="subtask_completed" class="subtask-completed-hidden" value="0">
+                            <span class="badge bg-light text-secondary border subtask-order-badge">#1</span>
+                            <div class="form-check mb-0 d-flex align-items-center">
+                                <input type="checkbox"
+                                       class="form-check-input subtask-completed-check mt-0"
+                                       title="Marcar paso como completado">
+                            </div>
+                            <input type="text"
+                                   name="subtask_title"
+                                   class="form-control form-control-sm border-0 shadow-none subtask-title-input"
+                                   value=""
+                                   placeholder="Escribe un paso o subtarea..."
+                                   maxlength="200">
+                            <div class="btn-group btn-group-sm flex-shrink-0" role="group" aria-label="Acciones de subtarea">
+                                <button type="button" class="btn btn-light border move-subtask-up" title="Subir posición">
+                                    <i class="bi bi-arrow-up"></i>
+                                </button>
+                                <button type="button" class="btn btn-light border move-subtask-down" title="Bajar posición">
+                                    <i class="bi bi-arrow-down"></i>
+                                </button>
+                                <button type="button" class="btn btn-outline-danger remove-subtask-btn" title="Quitar subtarea">
+                                    <i class="bi bi-trash"></i>
+                                </button>
+                            </div>
+                        </div>
+                    </template>
 
                     <!-- Botones de acción -->
                     <div class="d-flex align-items-center justify-content-end gap-2 pt-2 border-top">

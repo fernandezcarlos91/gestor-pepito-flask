@@ -3,6 +3,7 @@ Modelos de base de datos para Gestor Pepito.
 Incluye Usuarios, Proyectos (Emprendimientos), Tareas, Subtareas y Conversaciones de Chat.
 """
 from datetime import datetime, timezone
+from typing import List
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
 from app.extensions import db, login_manager
@@ -128,6 +129,29 @@ class Task(db.Model):
         cascade="all, delete-orphan",
         order_by="Subtask.sort_order.asc()",
     )
+
+    @property
+    def ordered_subtasks(self) -> List["Subtask"]:
+        """Devuelve la lista de subtareas ordenadas por sort_order ascendente."""
+        return self.subtasks.order_by(Subtask.sort_order.asc(), Subtask.id.asc()).all()
+
+    @property
+    def subtasks_total(self) -> int:
+        """Devuelve el total de subtareas asociadas a esta tarea."""
+        return self.subtasks.count()
+
+    @property
+    def subtasks_completed(self) -> int:
+        """Devuelve la cantidad de subtareas completadas de esta tarea."""
+        return self.subtasks.filter_by(is_completed=True).count()
+
+    @property
+    def subtasks_progress_percent(self) -> int:
+        """Calcula el porcentaje de avance de las subtareas (0 a 100)."""
+        total = self.subtasks_total
+        if total == 0:
+            return 0
+        return int(round((self.subtasks_completed / total) * 100))
 
     def __repr__(self) -> str:
         return f"<Task {self.title} [{self.status}]>"

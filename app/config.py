@@ -53,7 +53,11 @@ class Config:
     MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024
     ALLOWED_AVATAR_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}
 
-    # Configuración futura para la API de Google Gemini
+    # Configuración principal para la API de Groq (Asistente Pepito IA)
+    GROQ_API_KEY = os.environ.get("GROQ_API_KEY", "")
+    GROQ_MODEL = (os.environ.get("GROQ_MODEL") or "openai/gpt-oss-20b").strip()
+
+    # Configuración opcional/legado para la API de Google Gemini
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
 
