@@ -3,12 +3,16 @@ Configuración central de la aplicación Flask Gestor Pepito.
 Carga variables desde el archivo .env y construye la URI de conexión a MySQL:
 mysql+pymysql://USUARIO:PASSWORD@HOST:PUERTO/gestor_pepito
 
+Soporta conexiones estándar locales (MySQL/Docker) y remotas con TLS/SSL (TiDB Cloud Serverless).
+
 Comandos de migración con Flask-Migrate:
     flask db init
     flask db migrate -m "inicial"
     flask db upgrade
 """
 import os
+import ssl
+from typing import Dict, Any
 from dotenv import load_dotenv
 
 # Cargar variables de entorno desde el archivo .env si existe
@@ -41,6 +45,40 @@ def build_database_uri() -> str:
     )
 
 
+def build_engine_options() -> Dict[str, Any]:
+    """
+    Construye las opciones del motor SQLAlchemy.
+    - Configura pool_recycle y pool_pre_ping para estabilidad en conexiones remotas.
+    - Detecta si la conexión apunta a TiDB Cloud Serverless o exige TLS/SSL y configura
+      el contexto SSL estándar en connect_args['ssl'] para PyMySQL, sin romper entornos locales.
+    """
+    options: Dict[str, Any] = {
+        "pool_recycle": 280,
+        "pool_pre_ping": True,
+    }
+
+    raw_url = (os.environ.get("DATABASE_URL") or "").lower()
+    raw_host = (os.environ.get("MYSQL_HOST") or "").lower()
+    ssl_ca = os.environ.get("MYSQL_SSL_CA") or os.environ.get("TIDB_SSL_CA")
+    use_ssl_env = os.environ.get("MYSQL_USE_SSL", "").lower() in ("1", "true", "yes")
+
+    # Detectar si apunta a TiDB Cloud Serverless o requiere SSL explícito
+    is_tidb = "tidbcloud.com" in raw_url or "tidbcloud.com" in raw_host
+    requires_ssl = is_tidb or use_ssl_env or bool(ssl_ca) or ("ssl" in raw_url)
+
+    if requires_ssl:
+        connect_args: Dict[str, Any] = {}
+        if ssl_ca and os.path.exists(ssl_ca):
+            connect_args["ssl"] = {"ca": ssl_ca}
+        else:
+            # En Linux / Render y entornos modernos, el contexto por defecto carga
+            # los certificados CA de confianza del sistema operativo para verificar el endpoint TLS
+            connect_args["ssl"] = ssl.create_default_context()
+        options["connect_args"] = connect_args
+
+    return options
+
+
 class Config:
     """Clase de configuración base para la aplicación."""
 
@@ -51,11 +89,8 @@ class Config:
     SQLALCHEMY_DATABASE_URI = build_database_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
 
-    # Opciones del motor SQLAlchemy para reconexión y estabilidad en MySQL remoto (Render / Cloud)
-    SQLALCHEMY_ENGINE_OPTIONS = {
-        "pool_recycle": 280,
-        "pool_pre_ping": True,
-    }
+    # Opciones del motor SQLAlchemy para reconexión y compatibilidad TLS/SSL (TiDB Cloud / Render)
+    SQLALCHEMY_ENGINE_OPTIONS = build_engine_options()
 
     # Temas visuales disponibles en la plataforma
     AVAILABLE_THEMES = ["default", "ocean", "forest", "sunset", "emprendedora"]

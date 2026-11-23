@@ -51,4 +51,14 @@ def create_app(config_class=Config) -> Flask:
     app.register_blueprint(calendar_bp, url_prefix="/calendar")
     app.register_blueprint(settings_bp, url_prefix="/settings")
 
+    # Asegurar creación automática y segura de tablas al iniciar
+    # (Permite que una base de datos remota vacía como TiDB Cloud quede lista en el primer despliegue)
+    with app.app_context():
+        try:
+            db.create_all()
+        except Exception as e:
+            app.logger.warning(
+                "No se pudieron verificar o crear tablas en el arranque inicial: %s", e
+            )
+
     return app

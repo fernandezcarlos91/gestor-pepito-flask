@@ -181,7 +181,7 @@ La socia comunitaria para quien se diseñó la solución es **Marcia Guzmán** (
 - **Jinja2 (integrado en Flask 3.0.3):** Motor de plantillas HTML del lado del servidor, con filtros personalizados como `project_icon`.
 
 ### 3.2 Persistencia de datos y base de datos
-- **MySQL 8.0+ / MariaDB 10.4+:** Motor de base de datos relacional de producción.
+- **MySQL 8.0+ / MariaDB 10.4+ / TiDB Cloud Serverless:** Motor de base de datos relacional compatible con MySQL. En entornos cloud de producción (Render), ofrece soporte nativo para TiDB Cloud Serverless mediante negociación automática TLS/SSL utilizando el contexto seguro estándar de Python (`ssl.create_default_context()`).
 - **Flask-SQLAlchemy (v3.1.1):** Extensión ORM que mapea modelos Python a tablas MySQL.
 - **PyMySQL (v1.1.1):** Conector nativo de Python puro para comunicarse con el servidor MySQL mediante sockets TCP (`mysql+pymysql://...`).
 - **cryptography (v43.0.1):** Requerido por PyMySQL para autenticación segura en MySQL 8.0 (`caching_sha2_password`).
@@ -219,6 +219,7 @@ La socia comunitaria para quien se diseñó la solución es **Marcia Guzmán** (
 | `Flask-Login` | `0.6.3` | Manejo de sesiones de usuario y protección de rutas | `requirements.txt` |
 | `Flask-Migrate` | `4.0.7` | Integración de Alembic para migraciones de esquema | `requirements.txt` |
 | `Werkzeug` | `3.0.4` | Criptografía de contraseñas y utilidades WSGI | `requirements.txt` |
+| `gunicorn` | `22.0.0` | Servidor HTTP WSGI para producción (Render / VPS) | `requirements.txt` |
 | `PyMySQL` | `1.1.1` | Conector nativo de Python para servidor MySQL | `requirements.txt` |
 | `cryptography` | `43.0.1` | Soporte criptográfico para contraseñas de MySQL 8 | `requirements.txt` |
 | `python-dotenv` | `1.0.1` | Lectura de archivo de entorno `.env` local | `requirements.txt` |
@@ -244,6 +245,7 @@ gestor-pepito-flask/
 ├── .env.example                 # Plantilla documentada de variables de entorno requeridas
 ├── .env                         # Variables de entorno locales reales (ignorado en git)
 ├── .gitignore                   # Exclusiones de Git (venv, caches, archivos sensibles, uploads)
+├── wsgi.py                      # Punto de entrada WSGI para servidores de producción (Gunicorn / Render)
 ├── run.py                       # Punto de entrada de ejecución del servidor Flask (python run.py)
 ├── migrations/                  # Directorio de control de versiones de BD de Alembic / Flask-Migrate
 │   ├── alembic.ini              # Configuración de registro y ejecución de Alembic
@@ -301,9 +303,10 @@ gestor-pepito-flask/
 ```
 
 ### 4.2 Responsabilidad detallada por módulo y archivo clave
+- **`wsgi.py`**: Punto de entrada WSGI estándar para servidores HTTP de producción (Gunicorn / Render / uWSGI). Instancia la aplicación con `app = create_app()` y expone la variable de nivel de módulo `app` para el comando `gunicorn wsgi:app`.
 - **`run.py`**: Punto de entrada para ejecución local o en desarrollo. Instancia la aplicación con `app = create_app()` y ejecuta `app.run(host="0.0.0.0", port=port, debug=debug)` leyendo el puerto de la variable `PORT` (por defecto `5000`) y `FLASK_DEBUG`.
-- **`app/__init__.py`**: Contiene la función fábrica `create_app(config_class=Config)`. Inicializa las extensiones (`db`, `migrate`, `login_manager`), registra los modelos, registra el comando CLI `flask seed`, registra el filtro Jinja global `project_icon` y asocia los 7 blueprints del sistema con sus respectivos prefijos de ruta.
-- **`app/config.py`**: Carga el archivo `.env` vía `load_dotenv()`. Define la función `build_database_uri()` que construye la URI de MySQL a partir de variables individuales o de `DATABASE_URL`. Define la clase `Config` con secretos, límites de subida de archivos (2 MB), extensiones permitidas, catálogo de temas y credenciales de APIs externas.
+- **`app/__init__.py`**: Contiene la función fábrica `create_app(config_class=Config)`. Inicializa las extensiones (`db`, `migrate`, `login_manager`), registra los modelos, ejecuta de forma segura la creación automática de tablas (`db.create_all()`) dentro del contexto de la app para aprovisionar bases de datos remotas en el primer despliegue, registra el comando CLI `flask seed`, registra el filtro Jinja global `project_icon` y asocia los 7 blueprints del sistema con sus respectivos prefijos de ruta.
+- **`app/config.py`**: Carga el archivo `.env` vía `load_dotenv()`. Define la función `build_database_uri()` que construye la URI de MySQL a partir de variables individuales o de `DATABASE_URL` (convirtiendo automáticamente esquemas `mysql://` a `mysql+pymysql://` para compatibilidad con servicios PaaS). Define la función `build_engine_options()` que configura `pool_recycle: 280`, `pool_pre_ping: True` y detecta conexiones hacia TiDB Cloud Serverless o que requieran TLS/SSL para inyectar `connect_args['ssl']` mediante `ssl.create_default_context()` de Python. Define la clase `Config` con secretos, límites de subida de archivos (2 MB), extensiones permitidas, catálogo de temas y credenciales de APIs externas.
 - **`app/extensions.py`**: Mantiene las instancias desacopladas de `db = SQLAlchemy()`, `migrate = Migrate()` y `login_manager = LoginManager()`. Configura la ruta de redirección no autenticada en `auth.login`.
 - **`app/models.py`**: Declara las 6 entidades del modelo relacional con SQLAlchemy (`User`, `Project`, `Task`, `Subtask`, `ChatConversation`, `ChatMessage`), incluyendo métodos de ayuda como `set_password()`, `check_password()`, `ordered_subtasks`, `subtasks_progress_percent`, etc.
 - **`app/seed.py`**: Proporciona el comando `flask seed` y la función `run_seed()`. Crea de manera idempotente a la usuaria Marcia Guzmán con contraseña hasheada y registra los tres proyectos oficiales con sus colores e íconos.
@@ -571,10 +574,12 @@ sequenceDiagram
 
 ### 6.1 Núcleo de la aplicación (`app/__init__.py`, `config.py`, `extensions.py`)
 - **`app/config.py`**:
-  - `build_database_uri()`: Detecta `DATABASE_URL` o ensambla a partir de `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_HOST`, `MYSQL_PORT` y `MYSQL_DATABASE`. Formato: `mysql+pymysql://USUARIO:PASSWORD@HOST:PUERTO/DATABASE`.
+  - `build_database_uri()`: Detecta `DATABASE_URL` o ensambla a partir de `MYSQL_USER`, `MYSQL_PASSWORD`, `MYSQL_HOST`, `MYSQL_PORT` y `MYSQL_DATABASE`. Normaliza `mysql://` a `mysql+pymysql://`.
+  - `build_engine_options()`: Opciones del motor SQLAlchemy con `pool_recycle: 280`, `pool_pre_ping: True` y soporte TLS/SSL para TiDB Cloud Serverless (`ssl.create_default_context()`).
   - Clase `Config`:
     - `SECRET_KEY`: Llave de firmado de sesiones (por defecto: `dev-secret-key-gestor-pepito`).
-    - `SQLALCHEMY_DATABASE_URI`: URI de la base de datos MySQL.
+    - `SQLALCHEMY_DATABASE_URI`: URI de la base de datos MySQL / TiDB Cloud.
+    - `SQLALCHEMY_ENGINE_OPTIONS`: Diccionario generado por `build_engine_options()`.
     - `SQLALCHEMY_TRACK_MODIFICATIONS`: Desactivado (`False`) para optimizar rendimiento.
     - `AVAILABLE_THEMES`: Lista de temas válidos (`default`, `ocean`, `forest`, `sunset`, `emprendedora`).
     - `MAX_AVATAR_SIZE_BYTES`: 2,097,152 bytes (2 MB).
@@ -585,7 +590,7 @@ sequenceDiagram
     - `GEMINI_MODEL`: Modelo Gemini (por defecto: `gemini-1.5-flash`).
     - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI`: Credenciales OAuth2 de Google.
 - **`app/extensions.py`**: Instancias `db`, `migrate`, `login_manager`. Establece categoría flash de advertencia y mensaje de redirección para usuarios no autenticados.
-- **`app/__init__.py`**: Función `create_app()`. Registra filtro Jinja `project_icon` llamando a `resolve_project_icon` de `projects.py`. Registra los 7 blueprints con prefijos `/auth`, `/projects`, `/tasks`, `/chat`, `/calendar`, `/settings` y el dashboard en `/`.
+- **`app/__init__.py`**: Función `create_app()`. Registra modelos, ejecuta `db.create_all()` dentro de `app.app_context()` para auto-aprovisionar tablas sin errores en despliegues limpios, registra filtro Jinja `project_icon` llamando a `resolve_project_icon` de `projects.py`, registra el comando `flask seed` y asocia los 7 blueprints del sistema con prefijos `/auth`, `/projects`, `/tasks`, `/chat`, `/calendar`, `/settings` y el dashboard en `/`.
 
 ### 6.2 Módulo de Autenticación (`app/blueprints/auth.py`)
 - **Propósito:** Manejo del ciclo de vida de la sesión del usuario.
@@ -1543,15 +1548,46 @@ flask run --host=0.0.0.0 --port=5000
 La aplicación estará accesible en: `http://localhost:5000` (o `http://127.0.0.1:5001` según la configuración del puerto).
 
 ### 16.4 Despliegue en producción
-Para un entorno productivo robusto (VPS en Linux con Nginx y Systemd):
+
+#### 16.4.1 Despliegue en PaaS moderno (Render + TiDB Cloud Serverless)
+Para desplegar la aplicación en Render como **Web Service** conectado a una base de datos MySQL compatible como **TiDB Cloud Serverless**:
+
+1. **Configuración del Web Service en Render:**
+   - **Environment:** `Python 3`
+   - **Build Command:**
+     ```bash
+     pip install -r requirements.txt
+     ```
+     *(Opcional: Si se desea correr migraciones formales de Alembic en el build: `pip install -r requirements.txt && flask db upgrade`)*.
+   - **Start Command:**
+     ```bash
+     gunicorn --workers 2 --bind 0.0.0.0:$PORT wsgi:app
+     ```
+2. **Inicialización automática de tablas en el primer arranque:**
+   - En `app/__init__.py`, `create_app()` ejecuta de manera segura e idempotente `db.create_all()` dentro del contexto de la aplicación, creando automáticamente las 6 tablas (`users`, `projects`, `tasks`, `subtasks`, `chat_conversations`, `chat_messages`) si no existen al iniciar el contenedor en Render.
+3. **Compatibilidad TLS/SSL con TiDB Cloud Serverless:**
+   - TiDB Cloud requiere TLS en su endpoint público (`gateway01.us-east-1.prod.aws.tidbcloud.com`, puerto 4000).
+   - En `app/config.py`, la función `build_engine_options()` detecta automáticamente si el host o la URL corresponden a `tidbcloud.com` o solicitan SSL, e inyecta un contexto TLS estándar (`ssl.create_default_context()`) en `connect_args['ssl']` para PyMySQL, validando los certificados CA del sistema en Linux/Render sin requerir archivos PEM manuales y sin alterar el desarrollo local en MySQL/Docker.
+4. **Variables de entorno requeridas en el panel de Render:**
+   - `SECRET_KEY`: Cadena aleatoria robusta de producción generada criptográficamente (ej: `python -c "import secrets; print(secrets.token_hex(32))"`).
+   - `DATABASE_URL`: URI de conexión a TiDB Cloud Serverless (o MySQL externo). Formato: `mysql+pymysql://<user>.<prefix>:<password>@gateway01.us-east-1.prod.aws.tidbcloud.com:4000/gestor_pepito`.
+   - `GROQ_API_KEY`: Clave de API de Groq Cloud para el asistente "Pepito IA".
+   - `GROQ_MODEL`: Modelo LLM utilizado (`openai/gpt-oss-20b`).
+   - `GOOGLE_CLIENT_ID`: Identificador de cliente OAuth 2.0 de Google.
+   - `GOOGLE_CLIENT_SECRET`: Clave secreta OAuth 2.0 de Google.
+   - `GOOGLE_REDIRECT_URI`: URL de callback autorizada del servicio (ejemplo: `https://gestor-pepito.onrender.com/calendar/oauth/callback`).
+5. **Resiliencia de conexiones a MySQL remoto:**
+   - En `app/config.py`, se configuran `pool_recycle = 280` y `pool_pre_ping = True` para evitar fallos por conexiones caídas o tiempos de inactividad del pool de MySQL remoto.
+
+#### 16.4.2 Despliegue tradicional en VPS Linux (Nginx + Systemd + Gunicorn)
 1. **Servidor WSGI Gunicorn:**
-   Instalar `gunicorn`:
+   Instalar dependencias de producción (`requirements.txt` ya incluye `gunicorn==22.0.0`):
    ```bash
-   pip install gunicorn
+   pip install -r requirements.txt
    ```
 2. **Comando de arranque con Gunicorn:**
    ```bash
-   gunicorn -w 3 -b 127.0.0.1:5000 "app:create_app()"
+   gunicorn -w 3 -b 127.0.0.1:5000 wsgi:app
    ```
 3. **Configuración de servicio Systemd (`/etc/systemd/system/gestorpepito.service`):**
    ```ini
@@ -1564,7 +1600,7 @@ Para un entorno productivo robusto (VPS en Linux con Nginx y Systemd):
    Group=www-data
    WorkingDirectory=/var/www/gestor-pepito-flask
    Environment="PATH=/var/www/gestor-pepito-flask/venv/bin"
-   ExecStart=/var/www/gestor-pepito-flask/venv/bin/gunicorn --workers 3 --bind 127.0.0.1:5000 "app:create_app()"
+   ExecStart=/var/www/gestor-pepito-flask/venv/bin/gunicorn --workers 3 --bind 127.0.0.1:5000 wsgi:app
    Restart=always
 
    [Install]
@@ -1583,6 +1619,7 @@ Para un entorno productivo robusto (VPS en Linux con Nginx y Systemd):
 - **`Flask-Login (0.6.3)`**: Gestión segura de sesiones de usuario en cookies firmadas.
 - **`Flask-Migrate (4.0.7)`**: Wrapper de Alembic para versionado y aplicación de migraciones de base de datos.
 - **`Werkzeug (3.0.4)`**: Primitivas WSGI, hasheo de contraseñas (`pbkdf2:sha256`) y `secure_filename`.
+- **`gunicorn (22.0.0)`**: Servidor HTTP WSGI para ejecución y despliegue en producción (Render / Linux).
 - **`PyMySQL (1.1.1)`**: Conector cliente para el protocolo de red de MySQL en Python puro.
 - **`cryptography (43.0.1)`**: Criptografía para soportar autenticación SHA-256 en MySQL 8.
 - **`python-dotenv (1.0.1)`**: Inyección automática de variables desde `.env` al entorno de ejecución `os.environ`.
