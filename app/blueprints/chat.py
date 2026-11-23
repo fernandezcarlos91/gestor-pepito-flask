@@ -246,8 +246,10 @@ def send_message():
         )
     elif groq_service.last_created_tasks:
         for created in groq_service.last_created_tasks:
+            due_txt = f" (vence: {created['due_date']})" if created.get("due_date") else ""
+            sync_txt = " [Sincronizada con Google Calendar]" if created.get("google_synced") else ""
             flash(
-                f"Tarea '{created['title']}' creada en {created['project_name']}.",
+                f"Tarea '{created['title']}' creada en {created['project_name']}{due_txt}{sync_txt}.",
                 "success",
             )
 

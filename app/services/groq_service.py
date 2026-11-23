@@ -71,6 +71,34 @@ PRIORITY_SORT_WEIGHT = {
     "baja": 3,
 }
 
+DAYS_ES = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
+MONTHS_ES = (
+    "",
+    "enero",
+    "febrero",
+    "marzo",
+    "abril",
+    "mayo",
+    "junio",
+    "julio",
+    "agosto",
+    "septiembre",
+    "octubre",
+    "noviembre",
+    "diciembre",
+)
+
+
+def get_current_formatted_date(ref_dt: Optional[datetime] = None) -> str:
+    """Devuelve la fecha y hora actual en español con nombre del día y formato ISO de referencia."""
+    dt = ref_dt or datetime.now()
+    day_name = DAYS_ES[dt.weekday()]
+    month_name = MONTHS_ES[dt.month]
+    return (
+        f"{day_name} {dt.day} de {month_name} de {dt.year}, "
+        f"{dt.strftime('%H:%M')} hrs (Referencia ISO: {dt.strftime('%Y-%m-%d')})"
+    )
+
 
 def _normalize_text(value: str) -> str:
     """Normaliza una cadena a minúsculas y sin tildes para comparaciones flexibles."""
@@ -107,7 +135,7 @@ def build_user_context(
         return {
             "user_id": None,
             "user_name": "Usuaria",
-            "current_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+            "current_date": get_current_formatted_date(),
             "projects": [],
             "tasks": [],
             "metrics": {
@@ -219,7 +247,7 @@ def build_user_context(
     return {
         "user_id": user.id,
         "user_name": user.full_name,
-        "current_date": datetime.now().strftime("%Y-%m-%d %H:%M"),
+        "current_date": get_current_formatted_date(),
         "projects": projects_data,
         "tasks": tasks_data,
         "metrics": {
@@ -337,13 +365,21 @@ class GroqService:
             f"{tasks_lines}\n\n"
             f"PROTOCOLO PARA CREAR TAREAS EN BASE DE DATOS:\n"
             f"- SOLO cuando la usuaria pida de forma explícita crear, agregar, anotar, registrar o agendar una tarea "
-            f"(ejemplo: 'Crea una tarea en Tierra de Bichos para preparar sustrato', 'Agrega tarea urgente comprar insumos en El Rinconcito de Emiliano'), "
+            f"(ejemplo: 'Crea una tarea en Tierra de Bichos para preparar sustrato', 'Agrega tarea urgente comprar insumos en El Rinconcito de Emiliano para mañana a las 15:00'), "
             f"debes redactar tu respuesta confirmando la creación e incluir AL FINAL del mensaje un bloque JSON controlado con la etiqueta ```task_action:\n"
             f"```task_action\n"
             f'{{"action": "create_task", "project_id": <ID_NUMERICO_DEL_PROYECTO>, "title": "<TITULO_BREVE_Y_CLARO>", '
-            f'"priority": "baja|media|alta|urgente", "due_date": "YYYY-MM-DD o null", "description": "<DETALLE_OPCIONAL>"}}\n'
+            f'"priority": "baja|media|alta|urgente", "due_date": "YYYY-MM-DD o YYYY-MM-DDTHH:MM o null", "description": "<DETALLE_OPCIONAL>"}}\n'
             f"```\n"
             f"- Si pide crear varias tareas a la vez, puedes colocar una lista JSON de objetos con el mismo formato dentro del bloque ```task_action.\n"
+            f"- MANEJO DE FECHAS (due_date):\n"
+            f"  * Utiliza la fecha actual de referencia ({current_date}) para calcular con precisión las fechas relativas o específicas.\n"
+            f"  * Si la usuaria dice 'hoy', usa la fecha actual (YYYY-MM-DD).\n"
+            f"  * Si dice 'mañana', calcula el día inmediatamente posterior a la fecha actual.\n"
+            f"  * Si menciona un día de la semana (ej. 'este viernes', 'el próximo martes'), calcula la fecha de ese próximo día.\n"
+            f"  * Si menciona una fecha concreta (ej. '28 de noviembre', 'el 5 de diciembre'), calcula el año correspondiente y escribe 'YYYY-MM-DD'.\n"
+            f"  * Si especifica hora (ej. 'a las 15:00', '10:30'), añade la hora en formato ISO: 'YYYY-MM-DDTHH:MM'.\n"
+            f"  * Si NO menciona ninguna fecha ni plazo, coloca `\"due_date\": null`.\n"
             f"- El campo `project_id` DEBE corresponder a uno de los emprendimientos reales listados arriba. "
             f"Si la usuaria pide crear una tarea pero NO indica a qué emprendimiento pertenece y tiene más de uno, "
             f"pregúntale amablemente para cuál de sus emprendimientos desea crearla antes de emitir el bloque ```task_action.\n"
@@ -468,11 +504,7 @@ class GroqService:
 
                 description = str(item.get("description") or "").strip() or None
                 raw_due = item.get("due_date")
-                due_date = (
-                    parse_due_date(str(raw_due))
-                    if raw_due and str(raw_due).lower() not in ("null", "none", "")
-                    else None
-                )
+                due_date = parse_due_date(str(raw_due)) if raw_due is not None else None
 
                 try:
                     new_task = Task(
@@ -485,7 +517,38 @@ class GroqService:
                         due_date=due_date,
                     )
                     db.session.add(new_task)
+                    db.session.flush()
+
+                    # Sincronización automática con Google Calendar si la tarea tiene vencimiento y el usuario tiene token
+                    user_obj = db.session.get(User, user_id) if user_id else None
+                    google_synced = False
+                    if user_obj and user_obj.google_refresh_token and new_task.due_date:
+                        try:
+                            from app.services.google_calendar import GoogleCalendarService
+
+                            gcal = GoogleCalendarService(user_obj.google_refresh_token)
+                            event_id = gcal.sync_task_event(new_task)
+                            if event_id:
+                                new_task.google_event_id = event_id
+                                new_task.sync_pending = False
+                                google_synced = True
+                            else:
+                                new_task.sync_pending = True
+                        except Exception as gcal_exc:
+                            logger.warning(
+                                "Error al sincronizar tarea creada desde Pepito IA con Google Calendar: %s",
+                                gcal_exc,
+                            )
+                            new_task.sync_pending = True
+
                     db.session.commit()
+
+                    due_formatted = None
+                    if new_task.due_date:
+                        if new_task.due_date.hour or new_task.due_date.minute:
+                            due_formatted = new_task.due_date.strftime("%d/%m/%Y %H:%M")
+                        else:
+                            due_formatted = new_task.due_date.strftime("%d/%m/%Y")
 
                     created_tasks.append(
                         {
@@ -494,11 +557,8 @@ class GroqService:
                             "project_id": project.id,
                             "project_name": project.name,
                             "priority": new_task.priority,
-                            "due_date": (
-                                new_task.due_date.strftime("%d/%m/%Y")
-                                if new_task.due_date
-                                else None
-                            ),
+                            "due_date": due_formatted,
+                            "google_synced": google_synced,
                         }
                     )
                 except Exception as db_exc:
@@ -522,9 +582,10 @@ class GroqService:
             confirmations = []
             for ct in created_tasks:
                 due_part = f" · Vence: {ct['due_date']}" if ct.get("due_date") else ""
+                sync_part = " · Sincronizada con Google Calendar 📅" if ct.get("google_synced") else ""
                 confirmations.append(
                     f"✅ Tarea creada: «{ct['title']}» — Emprendimiento: {ct['project_name']} "
-                    f"(Prioridad: {ct['priority'].capitalize()}{due_part})"
+                    f"(Prioridad: {ct['priority'].capitalize()}{due_part}{sync_part})"
                 )
             confirmation_block = "\n".join(confirmations)
             if clean_text:

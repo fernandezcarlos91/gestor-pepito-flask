@@ -19,21 +19,42 @@ from flask_login import login_required, current_user
 from app.extensions import db
 from app.models import Task, Subtask, Project
 from app.blueprints.projects import get_accessible_projects
+from app.services.google_calendar import GoogleCalendarService
 
 tasks_bp = Blueprint("tasks", __name__)
 
 
 def parse_due_date(date_str: Optional[str]) -> Optional[datetime]:
     """
-    Convierte una cadena de fecha ('YYYY-MM-DD' o 'YYYY-MM-DDTHH:MM') en objeto datetime.
+    Convierte una cadena de fecha/hora en objeto datetime.
+    Soporta múltiples formatos ISO y estándar:
+    - 'YYYY-MM-DDTHH:MM:SS' / 'YYYY-MM-DD HH:MM:SS'
+    - 'YYYY-MM-DDTHH:MM' / 'YYYY-MM-DD HH:MM'
+    - 'YYYY-MM-DD'
+    - 'DD/MM/YYYY HH:MM' / 'DD/MM/YYYY'
+    - 'DD-MM-YYYY'
     Devuelve None si la cadena está vacía o no tiene un formato válido.
     """
     if not date_str:
         return None
-    date_str = date_str.strip()
-    for fmt in ("%Y-%m-%dT%H:%M", "%Y-%m-%d"):
+    cleaned = str(date_str).strip().replace("Z", "")
+    if cleaned.lower() in ("null", "none", "undefined", ""):
+        return None
+
+    formats = (
+        "%Y-%m-%dT%H:%M:%S",
+        "%Y-%m-%d %H:%M:%S",
+        "%Y-%m-%dT%H:%M",
+        "%Y-%m-%d %H:%M",
+        "%Y-%m-%d",
+        "%d/%m/%Y %H:%M",
+        "%d/%m/%Y",
+        "%d-%m-%Y %H:%M",
+        "%d-%m-%Y",
+    )
+    for fmt in formats:
         try:
-            return datetime.strptime(date_str, fmt)
+            return datetime.strptime(cleaned, fmt)
         except ValueError:
             continue
     return None
@@ -276,6 +297,20 @@ def create_task():
         db.session.flush()
 
         sync_task_subtasks(new_task, subtasks_payload)
+
+        # Sincronización automática con Google Calendar si la tarea tiene vencimiento y el usuario está vinculado
+        if new_task.due_date and current_user.google_refresh_token:
+            try:
+                gcal = GoogleCalendarService(current_user.google_refresh_token)
+                event_id = gcal.sync_task_event(new_task)
+                if event_id:
+                    new_task.google_event_id = event_id
+                    new_task.sync_pending = False
+                else:
+                    new_task.sync_pending = True
+            except Exception:
+                new_task.sync_pending = True
+
         db.session.commit()
 
         flash(f"Tarea '{new_task.title}' creada correctamente.", "success")
@@ -370,6 +405,29 @@ def edit_task(task_id: int):
         task.due_date = due_date
 
         sync_task_subtasks(task, subtasks_payload)
+
+        # Sincronización automática con Google Calendar al editar tarea
+        if task.due_date and current_user.google_refresh_token:
+            try:
+                gcal = GoogleCalendarService(current_user.google_refresh_token)
+                event_id = gcal.sync_task_event(task)
+                if event_id:
+                    task.google_event_id = event_id
+                    task.sync_pending = False
+                else:
+                    task.sync_pending = True
+            except Exception:
+                task.sync_pending = True
+        elif not task.due_date and task.google_event_id and current_user.google_refresh_token:
+            # Si se removió la fecha de vencimiento, intentar eliminar evento de Google Calendar
+            try:
+                gcal = GoogleCalendarService(current_user.google_refresh_token)
+                gcal.delete_task_event(task.google_event_id)
+            except Exception:
+                pass
+            task.google_event_id = None
+            task.sync_pending = False
+
         db.session.commit()
 
         flash(f"Tarea '{task.title}' actualizada correctamente.", "success")
@@ -554,6 +612,14 @@ def change_status(task_id: int):
 def delete_task(task_id: int):
     """Elimina una tarea perteneciente al usuario autenticado."""
     task = get_user_task_or_404(task_id, current_user.id)
+    # Si la tarea tenía evento en Google Calendar y el usuario está vinculado, intentar eliminarlo
+    if task.google_event_id and current_user.google_refresh_token:
+        try:
+            gcal = GoogleCalendarService(current_user.google_refresh_token)
+            gcal.delete_task_event(task.google_event_id)
+        except Exception:
+            pass
+
     task_title = task.title
     db.session.delete(task)
     db.session.commit()
