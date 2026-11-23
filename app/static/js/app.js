@@ -43,6 +43,10 @@ document.addEventListener("DOMContentLoaded", () => {
     function addNewSubtaskRow(focusInput = true) {
         if (!subtasksContainer || !subtaskRowTemplate) return null;
         const clone = subtaskRowTemplate.content.cloneNode(true);
+        const rowElement = clone.querySelector(".subtask-input-row");
+        if (rowElement) {
+            rowElement.classList.add("subtask-row-anim-enter");
+        }
         subtasksContainer.appendChild(clone);
         refreshSubtaskRows();
 
@@ -86,8 +90,19 @@ document.addEventListener("DOMContentLoaded", () => {
             if (removeBtn) {
                 const row = removeBtn.closest(".subtask-input-row");
                 if (row) {
-                    row.remove();
-                    refreshSubtaskRows();
+                    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+                    if (prefersReducedMotion) {
+                        row.remove();
+                        refreshSubtaskRows();
+                    } else {
+                        row.style.transition = "opacity 0.16s ease, transform 0.16s ease";
+                        row.style.opacity = "0";
+                        row.style.transform = "translateX(10px)";
+                        setTimeout(() => {
+                            row.remove();
+                            refreshSubtaskRows();
+                        }, 160);
+                    }
                 }
                 return;
             }
@@ -248,4 +263,14 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         });
     }
+
+    // 5. Garantizar que los modales se monten directamente en <body> al abrirse
+    // para evitar que contextos de apilamiento (stacking context) generados por animaciones
+    // o transformaciones en contenedores padres dejen el modal detrás del backdrop.
+    document.addEventListener("show.bs.modal", (event) => {
+        const modal = event.target;
+        if (modal && modal.parentElement !== document.body) {
+            document.body.appendChild(modal);
+        }
+    });
 });

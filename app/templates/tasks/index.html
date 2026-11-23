@@ -244,102 +244,109 @@
                 </div>
             </div>
         </div>
+    {% endfor %}
+</div>
 
-        <!-- Modal de Detalle y Checklist Interactivo de la Tarea -->
-        <div class="modal fade" id="taskDetailModal-{{ task.id }}" tabindex="-1" aria-labelledby="taskDetailModalLabel-{{ task.id }}" aria-hidden="true">
-            <div class="modal-dialog modal-dialog-centered">
-                <div class="modal-content rounded-4 border-0 shadow">
-                    <div class="modal-header border-bottom-0 pb-0">
-                        <div>
-                            {% if task.project %}
-                                <span class="badge rounded-pill text-white px-3 py-1 mb-2 d-inline-flex align-items-center gap-1"
-                                      style="background-color: {{ task.project.color }};">
-                                    <i class="bi {{ task.project.icon | project_icon }}"></i>
-                                    <span>{{ task.project.name }}</span>
-                                </span>
-                            {% endif %}
-                            <h5 class="modal-title fw-bold" id="taskDetailModalLabel-{{ task.id }}">{{ task.title }}</h5>
-                        </div>
-                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
-                    </div>
-                    <div class="modal-body">
-                        {% if task.description %}
-                            <p class="text-muted small mb-3">{{ task.description }}</p>
-                        {% endif %}
+<!-- Modales de Detalle y Checklist Interactivo de Tareas (ubicados fuera del contenedor flex de tarjetas para evitar conflictos de apilamiento) -->
+{% for task in tasks %}
+    {% set subtasks_list = task.ordered_subtasks %}
+    {% set sub_total = subtasks_list | length %}
+    {% set sub_completed = task.subtasks_completed %}
+    {% set sub_percent = task.subtasks_progress_percent %}
 
-                        <div class="d-flex align-items-center justify-content-between mb-2">
-                            <span class="fw-semibold small">
-                                <i class="bi bi-list-check me-1 text-primary"></i>Progreso de Subtareas
+    <div class="modal fade" id="taskDetailModal-{{ task.id }}" tabindex="-1" aria-labelledby="taskDetailModalLabel-{{ task.id }}" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content rounded-4 border-0 shadow">
+                <div class="modal-header border-bottom-0 pb-0">
+                    <div>
+                        {% if task.project %}
+                            <span class="badge rounded-pill text-white px-3 py-1 mb-2 d-inline-flex align-items-center gap-1"
+                                  style="background-color: {{ task.project.color }};">
+                                <i class="bi {{ task.project.icon | project_icon }}"></i>
+                                <span>{{ task.project.name }}</span>
                             </span>
-                            <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary"
-                                  data-task-progress-text="{{ task.id }}">
-                                {{ sub_completed }}/{{ sub_total }} completadas
-                            </span>
-                        </div>
-
-                        <div class="progress rounded-pill mb-3" style="height: 8px;">
-                            <div class="progress-bar {{ 'bg-success' if sub_total > 0 and sub_completed == sub_total else 'bg-primary' }}"
-                                 role="progressbar"
-                                 style="width: {{ sub_percent }}%;"
-                                 aria-valuenow="{{ sub_percent }}"
-                                 aria-valuemin="0"
-                                 aria-valuemax="100"
-                                 data-task-progress-bar="{{ task.id }}"></div>
-                        </div>
-
-                        {% if sub_total > 0 %}
-                            <div class="d-flex flex-column gap-2 mb-3">
-                                {% for sub in subtasks_list %}
-                                    <form method="POST"
-                                          action="{{ url_for('tasks.toggle_subtask', subtask_id=sub.id) }}"
-                                          class="subtask-toggle-form m-0">
-                                        <div class="form-check p-2 rounded-3 border bg-light bg-opacity-50 d-flex align-items-center gap-2 m-0">
-                                            <input class="form-check-input mt-0 ms-1 subtask-toggle-checkbox"
-                                                   type="checkbox"
-                                                   id="modal-subtask-{{ sub.id }}"
-                                                   data-subtask-id="{{ sub.id }}"
-                                                   data-task-id="{{ task.id }}"
-                                                   data-toggle-url="{{ url_for('tasks.toggle_subtask', subtask_id=sub.id) }}"
-                                                   {% if sub.is_completed %}checked{% endif %}>
-                                            <label class="form-check-label small flex-grow-1 cursor-pointer {% if sub.is_completed %}text-decoration-line-through text-muted{% endif %}"
-                                                   for="modal-subtask-{{ sub.id }}"
-                                                   data-subtask-label="{{ sub.id }}">
-                                                {{ sub.title }}
-                                            </label>
-                                        </div>
-                                    </form>
-                                {% endfor %}
-                            </div>
-                        {% else %}
-                            <p class="text-muted small text-center py-2 mb-3 border rounded-3 bg-light">
-                                Esta tarea aún no tiene subtareas registradas.
-                            </p>
                         {% endif %}
+                        <h5 class="modal-title fw-bold" id="taskDetailModalLabel-{{ task.id }}">{{ task.title }}</h5>
+                    </div>
+                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                </div>
+                <div class="modal-body">
+                    {% if task.description %}
+                        <p class="text-muted small mb-3">{{ task.description }}</p>
+                    {% endif %}
 
-                        <!-- Formulario rápido para añadir una subtarea desde el modal -->
-                        <form method="POST" action="{{ url_for('tasks.add_subtask', task_id=task.id) }}" class="d-flex gap-2">
-                            <input type="text"
-                                   name="title"
-                                   class="form-control form-control-sm rounded-3"
-                                   placeholder="Nueva subtarea rápida..."
-                                   maxlength="200"
-                                   required>
-                            <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 flex-shrink-0">
-                                <i class="bi bi-plus-lg me-1"></i>Añadir
-                            </button>
-                        </form>
+                    <div class="d-flex align-items-center justify-content-between mb-2">
+                        <span class="fw-semibold small">
+                            <i class="bi bi-list-check me-1 text-primary"></i>Progreso de Subtareas
+                        </span>
+                        <span class="badge rounded-pill bg-primary bg-opacity-10 text-primary"
+                              data-task-progress-text="{{ task.id }}">
+                            {{ sub_completed }}/{{ sub_total }} completadas
+                        </span>
                     </div>
-                    <div class="modal-footer border-top-0 pt-0">
-                        <a href="{{ url_for('tasks.edit_task', task_id=task.id) }}" class="btn btn-sm btn-outline-primary rounded-3">
-                            <i class="bi bi-pencil-square me-1"></i>Editar tarea completa
-                        </a>
-                        <button type="button" class="btn btn-sm btn-secondary rounded-3" data-bs-dismiss="modal">Cerrar</button>
+
+                    <div class="progress rounded-pill mb-3" style="height: 8px;">
+                        <div class="progress-bar {{ 'bg-success' if sub_total > 0 and sub_completed == sub_total else 'bg-primary' }}"
+                             role="progressbar"
+                             style="width: {{ sub_percent }}%;"
+                             aria-valuenow="{{ sub_percent }}"
+                             aria-valuemin="0"
+                             aria-valuemax="100"
+                             data-task-progress-bar="{{ task.id }}"></div>
                     </div>
+
+                    {% if sub_total > 0 %}
+                        <div class="d-flex flex-column gap-2 mb-3">
+                            {% for sub in subtasks_list %}
+                                <form method="POST"
+                                      action="{{ url_for('tasks.toggle_subtask', subtask_id=sub.id) }}"
+                                      class="subtask-toggle-form m-0">
+                                    <div class="form-check p-2 rounded-3 border bg-light bg-opacity-50 d-flex align-items-center gap-2 m-0">
+                                        <input class="form-check-input mt-0 ms-1 subtask-toggle-checkbox"
+                                               type="checkbox"
+                                               id="modal-subtask-{{ sub.id }}"
+                                               data-subtask-id="{{ sub.id }}"
+                                               data-task-id="{{ task.id }}"
+                                               data-toggle-url="{{ url_for('tasks.toggle_subtask', subtask_id=sub.id) }}"
+                                               {% if sub.is_completed %}checked{% endif %}>
+                                        <label class="form-check-label small flex-grow-1 cursor-pointer {% if sub.is_completed %}text-decoration-line-through text-muted{% endif %}"
+                                               for="modal-subtask-{{ sub.id }}"
+                                               data-subtask-label="{{ sub.id }}">
+                                            {{ sub.title }}
+                                        </label>
+                                    </div>
+                                </form>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <p class="text-muted small text-center py-2 mb-3 border rounded-3 bg-light">
+                            Esta tarea aún no tiene subtareas registradas.
+                        </p>
+                    {% endif %}
+
+                    <!-- Formulario rápido para añadir una subtarea desde el modal -->
+                    <form method="POST" action="{{ url_for('tasks.add_subtask', task_id=task.id) }}" class="d-flex gap-2">
+                        <input type="text"
+                               name="title"
+                               class="form-control form-control-sm rounded-3"
+                               placeholder="Nueva subtarea rápida..."
+                               maxlength="200"
+                               required>
+                        <button type="submit" class="btn btn-sm btn-primary rounded-3 px-3 flex-shrink-0">
+                            <i class="bi bi-plus-lg me-1"></i>Añadir
+                        </button>
+                    </form>
+                </div>
+                <div class="modal-footer border-top-0 pt-0">
+                    <a href="{{ url_for('tasks.edit_task', task_id=task.id) }}" class="btn btn-sm btn-outline-primary rounded-3">
+                        <i class="bi bi-pencil-square me-1"></i>Editar tarea completa
+                    </a>
+                    <button type="button" class="btn btn-sm btn-secondary rounded-3" data-bs-dismiss="modal">Cerrar</button>
                 </div>
             </div>
         </div>
-    {% endfor %}
-</div>
+    </div>
+{% endfor %}
 {% else %}
 <div class="card pepito-card">
     <div class="card-body p-5 text-center">
