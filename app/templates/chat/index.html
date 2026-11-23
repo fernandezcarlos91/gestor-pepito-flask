@@ -9,7 +9,8 @@
                 <i class="bi bi-robot"></i>
             </span>
             <h2 class="fw-bold mb-0">Asistente Pepito IA</h2>
-            <span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill small">
+            <span
+                class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill small">
                 Groq AI
             </span>
         </div>
@@ -25,7 +26,8 @@
                 <span>Nueva conversación</span>
             </button>
         </form>
-        <a href="{{ url_for('tasks.list_tasks') }}" class="btn btn-light border rounded-3 d-flex align-items-center gap-2">
+        <a href="{{ url_for('tasks.list_tasks') }}"
+            class="btn btn-light border rounded-3 d-flex align-items-center gap-2">
             <i class="bi bi-check2-square"></i>
             <span class="d-none d-sm-inline">Ver Tareas</span>
         </a>
@@ -60,21 +62,90 @@
                 </div>
 
                 {% if conversations %}
-                    <div class="d-flex flex-column gap-1" style="max-height: 280px; overflow-y: auto;">
-                        {% for conv in conversations %}
-                            <a href="{{ url_for('chat.chat_home', conversation_id=conv.id) }}"
-                               class="chat-conv-item {% if active_conversation and active_conversation.id == conv.id %}active{% endif %}">
-                                <div class="text-truncate small">{{ conv.title }}</div>
-                                <small class="text-muted" style="font-size: 0.72rem;">
-                                    {{ conv.updated_at.strftime('%d/%m %H:%M') if conv.updated_at else '' }}
-                                </small>
-                            </a>
-                        {% endfor %}
+                <div class="d-flex flex-column gap-1" style="max-height: 280px; overflow-y: auto;">
+                    {% for conv in conversations %}
+                    <div class="chat-conv-item {% if active_conversation and active_conversation.id == conv.id %}active{% endif %}">
+                        <a href="{{ url_for('chat.chat_home', conversation_id=conv.id) }}"
+                            class="chat-conv-link"
+                            title="{{ conv.title }}">
+                            <div class="text-truncate small">{{ conv.title }}</div>
+                            <small class="text-muted d-block" style="font-size: 0.72rem;">
+                                {{ conv.updated_at.strftime('%d/%m %H:%M') if conv.updated_at else '' }}
+                            </small>
+                        </a>
+                        <div class="chat-conv-actions">
+                            <button type="button"
+                                class="chat-action-btn"
+                                data-bs-toggle="modal"
+                                data-bs-target="#renameConvModal{{ conv.id }}"
+                                title="Renombrar conversación"
+                                aria-label="Renombrar conversación">
+                                <i class="bi bi-pencil"></i>
+                            </button>
+                            <form method="POST"
+                                action="{{ url_for('chat.delete_conversation', conversation_id=conv.id) }}"
+                                class="d-inline"
+                                onsubmit="return confirm('¿Eliminar esta conversación?');">
+                                {% if active_conversation %}
+                                <input type="hidden" name="active_conversation_id" value="{{ active_conversation.id }}">
+                                {% endif %}
+                                <button type="submit"
+                                    class="chat-action-btn chat-action-delete"
+                                    title="Eliminar conversación"
+                                    aria-label="Eliminar conversación">
+                                    <i class="bi bi-trash3"></i>
+                                </button>
+                            </form>
+                        </div>
                     </div>
+                    {% endfor %}
+                </div>
+
+                <!-- Modales de renombrado para cada conversación -->
+                {% for conv in conversations %}
+                <div class="modal fade" id="renameConvModal{{ conv.id }}" tabindex="-1"
+                    aria-labelledby="renameConvModalLabel{{ conv.id }}" aria-hidden="true">
+                    <div class="modal-dialog modal-dialog-centered modal-sm">
+                        <div class="modal-content rounded-4 border-0 shadow">
+                            <form method="POST" action="{{ url_for('chat.rename_conversation', conversation_id=conv.id) }}">
+                                <div class="modal-header border-bottom-0 pb-0">
+                                    <h6 class="modal-title fw-bold" id="renameConvModalLabel{{ conv.id }}">
+                                        <i class="bi bi-pencil-square text-primary me-1"></i>Renombrar conversación
+                                    </h6>
+                                    <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cerrar"></button>
+                                </div>
+                                <div class="modal-body py-3">
+                                    {% if active_conversation %}
+                                    <input type="hidden" name="active_conversation_id" value="{{ active_conversation.id }}">
+                                    {% endif %}
+                                    <label for="convTitleInput{{ conv.id }}" class="form-label small text-muted mb-1">
+                                        Nuevo título (máx. 120 caracteres)
+                                    </label>
+                                    <input type="text"
+                                        class="form-control form-control-sm rounded-3"
+                                        id="convTitleInput{{ conv.id }}"
+                                        name="title"
+                                        value="{{ conv.title }}"
+                                        maxlength="120"
+                                        required>
+                                </div>
+                                <div class="modal-footer border-top-0 pt-0">
+                                    <button type="button" class="btn btn-sm btn-light border rounded-3" data-bs-dismiss="modal">
+                                        Cancelar
+                                    </button>
+                                    <button type="submit" class="btn btn-sm btn-primary rounded-3">
+                                        Guardar
+                                    </button>
+                                </div>
+                            </form>
+                        </div>
+                    </div>
+                </div>
+                {% endfor %}
                 {% else %}
-                    <p class="text-muted small mb-0">
-                        Aún no has iniciado conversaciones. Envía tu primer mensaje a la derecha.
-                    </p>
+                <p class="text-muted small mb-0">
+                    Aún no has iniciado conversaciones. Envía tu primer mensaje a la derecha.
+                </p>
                 {% endif %}
             </div>
         </div>
@@ -86,20 +157,20 @@
                     <i class="bi bi-layers me-1"></i>Contexto Activo
                 </div>
                 {% if projects %}
-                    <div class="d-flex flex-wrap gap-1">
-                        {% for proj in projects %}
-                            <span class="badge rounded-pill text-white d-inline-flex align-items-center gap-1 px-2 py-1"
-                                  style="background-color: {{ proj.color }}; font-size: 0.75rem;">
-                                <i class="bi {{ proj.icon | project_icon }}"></i>
-                                <span>{{ proj.name }}</span>
-                            </span>
-                        {% endfor %}
-                    </div>
-                    <small class="text-muted d-block mt-2" style="font-size: 0.75rem;">
-                        Pepito IA conoce estos emprendimientos y tus tareas pendientes para responder o crear nuevas tareas.
-                    </small>
+                <div class="d-flex flex-wrap gap-1">
+                    {% for proj in projects %}
+                    <span class="badge rounded-pill text-white d-inline-flex align-items-center gap-1 px-2 py-1"
+                        style="background-color: {{ proj.color }}; font-size: 0.75rem;">
+                        <i class="bi {{ proj.icon | project_icon }}"></i>
+                        <span>{{ proj.name }}</span>
+                    </span>
+                    {% endfor %}
+                </div>
+                <small class="text-muted d-block mt-2" style="font-size: 0.75rem;">
+                    Pepito IA conoce estos emprendimientos y tus tareas pendientes para responder o crear nuevas tareas.
+                </small>
                 {% else %}
-                    <small class="text-muted">Sin emprendimientos registrados.</small>
+                <small class="text-muted">Sin emprendimientos registrados.</small>
                 {% endif %}
             </div>
         </div>
@@ -109,92 +180,107 @@
     <div class="col-12 col-lg-9 order-1 order-lg-2">
         <div class="card pepito-card chat-panel-card">
             <!-- Barra superior de la conversación activa -->
-            <div class="px-4 py-3 border-bottom bg-white d-flex align-items-center justify-content-between">
+            <div class="px-4 py-3 border-bottom bg-white d-flex align-items-center justify-content-between gap-2">
                 <div class="d-flex align-items-center gap-2 overflow-hidden">
                     <i class="bi bi-stars text-primary"></i>
                     <span class="fw-semibold text-truncate">
                         {{ active_conversation.title if active_conversation else 'Nueva conversación con Pepito IA' }}
                     </span>
                 </div>
-                <small class="text-muted d-none d-sm-inline">
-                    Modelo: <code>{{ ai_model }}</code>
-                </small>
+                {% if active_conversation %}
+                <div class="d-flex align-items-center gap-1 flex-shrink-0">
+                    <button type="button"
+                        class="btn btn-sm btn-light border rounded-3 py-1 px-2 text-secondary"
+                        data-bs-toggle="modal"
+                        data-bs-target="#renameConvModal{{ active_conversation.id }}"
+                        title="Renombrar conversación">
+                        <i class="bi bi-pencil"></i>
+                    </button>
+                    <form method="POST"
+                        action="{{ url_for('chat.delete_conversation', conversation_id=active_conversation.id) }}"
+                        class="d-inline"
+                        onsubmit="return confirm('¿Eliminar esta conversación?');">
+                        <input type="hidden" name="active_conversation_id" value="{{ active_conversation.id }}">
+                        <button type="submit"
+                            class="btn btn-sm btn-light border rounded-3 py-1 px-2 text-danger"
+                            title="Eliminar conversación">
+                            <i class="bi bi-trash3"></i>
+                        </button>
+                    </form>
+                </div>
+                {% endif %}
             </div>
 
             <!-- Contenedor de mensajes desplazable -->
             <div class="chat-messages-area" id="chatMessagesContainer">
                 {% if messages %}
-                    <div class="d-flex flex-column gap-3">
-                        {% for msg in messages %}
-                            {% if msg.sender == 'user' %}
-                                <div class="d-flex flex-column align-items-end">
-                                    <div class="chat-bubble chat-bubble-user">{{ msg.content }}</div>
-                                    <small class="text-muted mt-1 px-1" style="font-size: 0.72rem;">
-                                        Tú · {{ msg.created_at.strftime('%H:%M') if msg.created_at else '' }}
-                                    </small>
-                                </div>
-                            {% else %}
-                                <div class="d-flex align-items-start gap-2">
-                                    <span class="chat-avatar-bot mt-1" title="Pepito IA">
-                                        <i class="bi bi-robot"></i>
-                                    </span>
-                                    <div class="d-flex flex-column align-items-start" style="max-width: 85%;">
-                                        <div class="chat-bubble chat-bubble-assistant w-100">{{ msg.content }}</div>
-                                        <small class="text-muted mt-1 px-1" style="font-size: 0.72rem;">
-                                            Pepito IA · {{ msg.created_at.strftime('%H:%M') if msg.created_at else '' }}
-                                        </small>
-                                    </div>
-                                </div>
-                            {% endif %}
-                        {% endfor %}
+                <div class="d-flex flex-column gap-3">
+                    {% for msg in messages %}
+                    {% if msg.sender == 'user' %}
+                    <div class="d-flex flex-column align-items-end">
+                        <div class="chat-bubble chat-bubble-user">{{ msg.content }}</div>
+                        <small class="text-muted mt-1 px-1" style="font-size: 0.72rem;">
+                            Tú · {{ msg.created_at.strftime('%H:%M') if msg.created_at else '' }}
+                        </small>
                     </div>
+                    {% else %}
+                    <div class="d-flex align-items-start gap-2">
+                        <span class="chat-avatar-bot mt-1" title="Pepito IA">
+                            <i class="bi bi-robot"></i>
+                        </span>
+                        <div class="d-flex flex-column align-items-start" style="max-width: 85%;">
+                            <div class="chat-bubble chat-bubble-assistant w-100">{{ msg.content }}</div>
+                            <small class="text-muted mt-1 px-1" style="font-size: 0.72rem;">
+                                Pepito IA · {{ msg.created_at.strftime('%H:%M') if msg.created_at else '' }}
+                            </small>
+                        </div>
+                    </div>
+                    {% endif %}
+                    {% endfor %}
+                </div>
                 {% else %}
-                    <!-- Estado vacío claro y accionable -->
-                    <div class="h-100 d-flex flex-column align-items-center justify-content-center text-center py-4 px-3">
-                        <div class="metric-icon bg-primary bg-opacity-10 text-primary mb-3" style="width: 60px; height: 60px; border-radius: 50%;">
-                            <i class="bi bi-robot fs-2"></i>
-                        </div>
-                        <h5 class="fw-bold mb-1">¡Hola, {{ current_user.full_name }}! Soy Pepito IA</h5>
-                        <p class="text-muted mb-3" style="max-width: 480px;">
-                            Escribe algo como: <strong>¿Qué tengo urgente hoy?</strong>
-                        </p>
-
-                        <!-- Sugerencias rápidas interactivas -->
-                        <div class="d-flex flex-wrap justify-content-center gap-2" style="max-width: 620px;">
-                            <button type="button" class="chat-suggestion-chip" data-prompt="¿Qué tengo urgente hoy?">
-                                <i class="bi bi-lightning-charge text-danger me-1"></i>¿Qué tengo urgente hoy?
-                            </button>
-                            <button type="button" class="chat-suggestion-chip" data-prompt="¿Qué tengo pendiente en mis emprendimientos?">
-                                <i class="bi bi-list-check text-primary me-1"></i>¿Qué tengo pendiente?
-                            </button>
-                            <button type="button" class="chat-suggestion-chip" data-prompt="¿Qué hay de Tierra de Bichos?">
-                                <i class="bi bi-flower1 text-success me-1"></i>¿Qué hay de Tierra de Bichos?
-                            </button>
-                            <button type="button" class="chat-suggestion-chip" data-prompt="Crea una tarea alta en Tierra de Bichos para preparar pedido de terrarios">
-                                <i class="bi bi-plus-circle text-primary me-1"></i>Crear tarea en Tierra de Bichos
-                            </button>
-                        </div>
+                <!-- Estado vacío claro y accionable -->
+                <div class="h-100 d-flex flex-column align-items-center justify-content-center text-center py-4 px-3">
+                    <div class="metric-icon bg-primary bg-opacity-10 text-primary mb-3"
+                        style="width: 60px; height: 60px; border-radius: 50%;">
+                        <i class="bi bi-robot fs-2"></i>
                     </div>
+                    <h5 class="fw-bold mb-1">¡Hola, {{ current_user.full_name }}! Soy Pepito IA</h5>
+                    <p class="text-muted mb-3" style="max-width: 480px;">
+                        Escribe algo como: <strong>¿Qué tengo urgente hoy?</strong>
+                    </p>
+
+                    <!-- Sugerencias rápidas interactivas -->
+                    <div class="d-flex flex-wrap justify-content-center gap-2" style="max-width: 620px;">
+                        <button type="button" class="chat-suggestion-chip" data-prompt="¿Qué tengo urgente hoy?">
+                            <i class="bi bi-lightning-charge text-danger me-1"></i>¿Qué tengo urgente hoy?
+                        </button>
+                        <button type="button" class="chat-suggestion-chip"
+                            data-prompt="¿Qué tengo pendiente en mis emprendimientos?">
+                            <i class="bi bi-list-check text-primary me-1"></i>¿Qué tengo pendiente?
+                        </button>
+                        <button type="button" class="chat-suggestion-chip"
+                            data-prompt="Crea una tarea alta en Tierra de Bichos para preparar pedido de terrarios">
+                            <i class="bi bi-plus-circle text-primary me-1"></i>Crear tarea en...
+                        </button>
+                    </div>
+                </div>
                 {% endif %}
             </div>
 
             <!-- Barra de entrada fija en la parte inferior -->
             <div class="chat-input-bar">
-                <form method="POST" action="{{ url_for('chat.send_message') }}" id="chatSendForm" class="d-flex align-items-center gap-2">
+                <form method="POST" action="{{ url_for('chat.send_message') }}" id="chatSendForm"
+                    class="d-flex align-items-center gap-2">
                     {% if active_conversation %}
-                        <input type="hidden" name="conversation_id" value="{{ active_conversation.id }}">
+                    <input type="hidden" name="conversation_id" value="{{ active_conversation.id }}">
                     {% endif %}
-                    <input type="text"
-                           name="message"
-                           id="chatMessageInput"
-                           class="form-control form-control-lg rounded-pill px-4 fs-6"
-                           placeholder="Escribe algo como: ¿Qué tengo urgente hoy? o Crea una tarea en Tierra de Bichos..."
-                           autocomplete="off"
-                           required
-                           autofocus>
-                    <button type="submit"
-                            id="chatSendBtn"
-                            class="btn btn-primary rounded-pill px-4 py-2 d-flex align-items-center gap-2 flex-shrink-0">
+                    <input type="text" name="message" id="chatMessageInput"
+                        class="form-control form-control-lg rounded-pill px-4 fs-6"
+                        placeholder="Escribe algo como: ¿Qué tengo urgente hoy? o Crea una tarea en..."
+                        autocomplete="off" required autofocus>
+                    <button type="submit" id="chatSendBtn"
+                        class="btn btn-primary rounded-pill px-4 py-2 d-flex align-items-center gap-2 flex-shrink-0">
                         <i class="bi bi-send-fill" id="chatSendIcon"></i>
                         <span id="chatSendText">Enviar</span>
                     </button>

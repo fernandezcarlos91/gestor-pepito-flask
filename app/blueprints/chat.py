@@ -7,6 +7,7 @@ import re
 from typing import Optional
 from flask import (
     Blueprint,
+    abort,
     flash,
     jsonify,
     redirect,
@@ -23,6 +24,19 @@ from app.services.groq_service import GroqService, build_user_context
 chat_bp = Blueprint("chat", __name__)
 
 MAX_TITLE_LENGTH = 48
+MAX_CUSTOM_TITLE_LENGTH = 120
+
+
+def get_user_conversation_or_404(
+    conversation_id: int, user_id: int
+) -> ChatConversation:
+    """Obtiene una conversación perteneciente al usuario autenticado o lanza 404."""
+    conversation = ChatConversation.query.filter_by(
+        id=conversation_id, user_id=user_id
+    ).first()
+    if not conversation:
+        abort(404)
+    return conversation
 
 
 def generate_conversation_title(message_text: str) -> str:
@@ -238,3 +252,59 @@ def send_message():
             )
 
     return redirect(url_for("chat.chat_home", conversation_id=conversation.id))
+
+
+@chat_bp.route("/<int:conversation_id>/rename", methods=["POST"])
+@login_required
+def rename_conversation(conversation_id: int):
+    """
+    Renombra una conversación existente validando que pertenezca al usuario actual
+    y que el nuevo título no esté vacío (máximo 120 caracteres).
+    """
+    conversation = get_user_conversation_or_404(conversation_id, current_user.id)
+    active_id = (
+        request.form.get("active_conversation_id", type=int) or conversation.id
+    )
+
+    raw_title = request.form.get("title", "")
+    new_title = re.sub(r"\s+", " ", raw_title.strip())
+
+    if not new_title:
+        flash("El título de la conversación no puede estar vacío.", "warning")
+        return redirect(url_for("chat.chat_home", conversation_id=active_id))
+
+    conversation.title = new_title[:MAX_CUSTOM_TITLE_LENGTH]
+    conversation.updated_at = utc_now()
+    db.session.commit()
+
+    flash("Conversación renombrada correctamente.", "success")
+    return redirect(url_for("chat.chat_home", conversation_id=active_id))
+
+
+@chat_bp.route("/<int:conversation_id>/delete", methods=["POST"])
+@login_required
+def delete_conversation(conversation_id: int):
+    """
+    Elimina una conversación perteneciente al usuario autenticado junto con
+    todos sus mensajes asociados. Si era la conversación activa, redirige a /chat/.
+    """
+    conversation = get_user_conversation_or_404(conversation_id, current_user.id)
+    active_id = request.form.get("active_conversation_id", type=int)
+    deleted_title = conversation.title
+
+    # Borrar mensajes asociados y la conversación (respaldo explícito además del cascade del ORM)
+    ChatMessage.query.filter_by(conversation_id=conversation.id).delete()
+    db.session.delete(conversation)
+    db.session.commit()
+
+    flash(f"Conversación '{deleted_title}' eliminada.", "info")
+
+    if active_id and active_id != conversation_id:
+        still_exists = ChatConversation.query.filter_by(
+            id=active_id, user_id=current_user.id
+        ).first()
+        if still_exists:
+            return redirect(url_for("chat.chat_home", conversation_id=active_id))
+
+    return redirect(url_for("chat.chat_home"))
+

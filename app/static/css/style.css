@@ -411,11 +411,13 @@ body {
 
 .chat-conv-item {
     border-radius: 0.75rem;
-    padding: 0.6rem 0.85rem;
+    padding: 0.5rem 0.65rem;
     transition: background-color 0.15s ease;
-    text-decoration: none;
     color: #374151;
-    display: block;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.35rem;
 }
 
 .chat-conv-item:hover {
@@ -428,6 +430,52 @@ body {
     color: #111827;
     font-weight: 600;
     border-left: 4px solid var(--sidebar-accent);
+}
+
+.chat-conv-link {
+    text-decoration: none;
+    color: inherit;
+    min-width: 0;
+    flex: 1 1 auto;
+}
+
+.chat-conv-link:hover {
+    color: inherit;
+}
+
+.chat-conv-actions {
+    display: flex;
+    align-items: center;
+    gap: 0.15rem;
+    flex-shrink: 0;
+    opacity: 0.75;
+    transition: opacity 0.15s ease;
+}
+
+.chat-conv-item:hover .chat-conv-actions,
+.chat-conv-item.active .chat-conv-actions {
+    opacity: 1;
+}
+
+.chat-action-btn {
+    border: none;
+    background: transparent;
+    color: #6B7280;
+    padding: 0.2rem 0.38rem;
+    border-radius: 0.45rem;
+    line-height: 1;
+    font-size: 0.82rem;
+    transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.chat-action-btn:hover {
+    background-color: rgba(17, 24, 39, 0.08);
+    color: #111827;
+}
+
+.chat-action-btn.chat-action-delete:hover {
+    background-color: rgba(220, 38, 38, 0.12);
+    color: #DC2626;
 }
 
 @media (max-width: 991.98px) {

@@ -12,7 +12,8 @@
             <i class="bi bi-plus-lg"></i>
             <span>Nueva Tarea</span>
         </a>
-        <a href="{{ url_for('projects.create_project') }}" class="btn btn-outline-secondary rounded-3 d-flex align-items-center gap-2">
+        <a href="{{ url_for('projects.create_project') }}"
+            class="btn btn-outline-secondary rounded-3 d-flex align-items-center gap-2">
             <i class="bi bi-layers"></i>
             <span>Nuevo Emprendimiento</span>
         </a>
@@ -94,44 +95,44 @@
         </div>
 
         {% if projects %}
-            <div class="row g-3">
-                {% for project in projects %}
-                    {% set counts = project_counts.get(project.id, {'pendiente': 0, 'en_progreso': 0, 'completada': 0}) %}
-                    <div class="col-12 col-md-4">
-                        <div class="p-3 rounded-4 border h-100 d-flex flex-column justify-content-between"
-                             style="border-left: 6px solid {{ project.color }} !important; background-color: #FAFAFA;">
-                            <div>
-                                <div class="d-flex align-items-center justify-content-between mb-2">
-                                    <span class="badge rounded-pill px-3 py-2 text-white d-inline-flex align-items-center gap-2"
-                                          style="background-color: {{ project.color }};">
-                                        <i class="bi {{ project.icon | project_icon }}"></i>
-                                        <span>{{ project.name }}</span>
-                                    </span>
-                                    <code class="small text-muted">{{ project.color }}</code>
-                                </div>
-                                {% if project.description %}
-                                    <p class="text-muted small mb-2">{{ project.description }}</p>
-                                {% endif %}
-                            </div>
-
-                            <div class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between small">
-                                <div>
-                                    <span class="fw-semibold text-dark">{{ counts.pendiente }}</span> pendiente(s) ·
-                                    <span class="text-warning fw-semibold">{{ counts.en_progreso }}</span> en curso
-                                </div>
-                                <a href="{{ url_for('tasks.list_tasks', project_id=project.id) }}"
-                                   class="btn btn-sm btn-light border rounded-3 py-0 px-2">
-                                    Ver tareas
-                                </a>
-                            </div>
+        <div class="row g-3">
+            {% for project in projects %}
+            {% set counts = project_counts.get(project.id, {'pendiente': 0, 'en_progreso': 0, 'completada': 0}) %}
+            <div class="col-12 col-md-4">
+                <div class="p-3 rounded-4 border h-100 d-flex flex-column justify-content-between"
+                    style="border-left: 6px solid {{ project.color }} !important; background-color: #FAFAFA;">
+                    <div>
+                        <div class="d-flex align-items-center justify-content-between mb-2">
+                            <span class="badge rounded-pill px-3 py-2 text-white d-inline-flex align-items-center gap-2"
+                                style="background-color: {{ project.color }};">
+                                <i class="bi {{ project.icon | project_icon }}"></i>
+                                <span>{{ project.name }}</span>
+                            </span>
+                            <code class="small text-muted">{{ project.color }}</code>
                         </div>
+                        {% if project.description %}
+                        <p class="text-muted small mb-2">{{ project.description }}</p>
+                        {% endif %}
                     </div>
-                {% endfor %}
+
+                    <div class="mt-2 pt-2 border-top d-flex align-items-center justify-content-between small">
+                        <div>
+                            <span class="fw-semibold text-dark">{{ counts.pendiente }}</span> pendiente(s) ·
+                            <span class="text-warning fw-semibold">{{ counts.en_progreso }}</span> en curso
+                        </div>
+                        <a href="{{ url_for('tasks.list_tasks', project_id=project.id) }}"
+                            class="btn btn-sm btn-light border rounded-3 py-0 px-2">
+                            Ver tareas
+                        </a>
+                    </div>
+                </div>
             </div>
+            {% endfor %}
+        </div>
         {% else %}
-            <div class="alert alert-light border rounded-4 mb-0">
-                No hay emprendimientos registrados todavía. Ejecuta <code>flask seed</code> o crea uno desde la sección Proyectos.
-            </div>
+        <div class="alert alert-light border rounded-4 mb-0">
+            No hay emprendimientos registrados todavía. Crea uno desde la sección Proyectos.
+        </div>
         {% endif %}
     </div>
 </div>
@@ -149,70 +150,73 @@
         </div>
 
         {% if upcoming_tasks %}
-            <div class="list-group list-group-flush">
-                {% for task in upcoming_tasks %}
-                    <div class="list-group-item px-0 py-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
-                        <div class="d-flex align-items-start gap-3">
-                            <!-- Acción rápida para completar desde el Dashboard -->
-                            <form method="POST" action="{{ url_for('tasks.change_status', task_id=task.id) }}">
-                                <input type="hidden" name="status" value="completada">
-                                <button type="submit"
-                                        class="btn btn-sm btn-outline-success rounded-circle"
-                                        style="width: 32px; height: 32px;"
-                                        title="Marcar como completada">
-                                    <i class="bi bi-check-lg"></i>
-                                </button>
-                            </form>
+        <div class="list-group list-group-flush">
+            {% for task in upcoming_tasks %}
+            <div
+                class="list-group-item px-0 py-3 d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-2">
+                <div class="d-flex align-items-start gap-3">
+                    <!-- Acción rápida para completar desde el Dashboard -->
+                    <form method="POST" action="{{ url_for('tasks.change_status', task_id=task.id) }}">
+                        <input type="hidden" name="status" value="completada">
+                        <button type="submit" class="btn btn-sm btn-outline-success rounded-circle"
+                            style="width: 32px; height: 32px;" title="Marcar como completada">
+                            <i class="bi bi-check-lg"></i>
+                        </button>
+                    </form>
 
-                            <div>
-                                <div class="d-flex flex-wrap align-items-center gap-2">
-                                    <span class="fw-semibold">{{ task.title }}</span>
-                                    {% if task.project %}
-                                        <span class="badge rounded-pill text-white d-inline-flex align-items-center gap-1"
-                                              style="background-color: {{ task.project.color }};">
-                                            <i class="bi {{ task.project.icon | project_icon }}"></i>
-                                            <span>{{ task.project.name }}</span>
-                                        </span>
-                                    {% endif %}
-                                    {% if task.priority == 'urgente' %}
-                                        <span class="badge bg-danger rounded-pill">Urgente</span>
-                                    {% elif task.priority == 'alta' %}
-                                        <span class="badge bg-warning text-dark rounded-pill">Alta</span>
-                                    {% elif task.priority == 'media' %}
-                                        <span class="badge bg-primary bg-opacity-75 rounded-pill">Media</span>
-                                    {% else %}
-                                        <span class="badge bg-secondary bg-opacity-75 rounded-pill">Baja</span>
-                                    {% endif %}
-                                    {% if task.subtasks_total > 0 %}
-                                        <span class="badge bg-light text-secondary border rounded-pill">
-                                            <i class="bi bi-list-check me-1"></i>{{ task.subtasks_completed }}/{{ task.subtasks_total }} completadas
-                                        </span>
-                                    {% endif %}
-                                </div>
-                                <small class="text-muted">
-                                    Estado: <strong>{{ task.status | replace('_', ' ') | capitalize }}</strong>
-                                    {% if task.due_date %}
-                                        · <i class="bi bi-calendar-event ms-1"></i> Vence: {{ task.due_date.strftime('%d/%m/%Y %H:%M') if task.due_date.hour or task.due_date.minute else task.due_date.strftime('%d/%m/%Y') }}
-                                    {% endif %}
-                                </small>
-                            </div>
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <span class="fw-semibold">{{ task.title }}</span>
+                            {% if task.project %}
+                            <span class="badge rounded-pill text-white d-inline-flex align-items-center gap-1"
+                                style="background-color: {{ task.project.color }};">
+                                <i class="bi {{ task.project.icon | project_icon }}"></i>
+                                <span>{{ task.project.name }}</span>
+                            </span>
+                            {% endif %}
+                            {% if task.priority == 'urgente' %}
+                            <span class="badge bg-danger rounded-pill">Urgente</span>
+                            {% elif task.priority == 'alta' %}
+                            <span class="badge bg-warning text-dark rounded-pill">Alta</span>
+                            {% elif task.priority == 'media' %}
+                            <span class="badge bg-primary bg-opacity-75 rounded-pill">Media</span>
+                            {% else %}
+                            <span class="badge bg-secondary bg-opacity-75 rounded-pill">Baja</span>
+                            {% endif %}
+                            {% if task.subtasks_total > 0 %}
+                            <span class="badge bg-light text-secondary border rounded-pill">
+                                <i class="bi bi-list-check me-1"></i>{{ task.subtasks_completed }}/{{
+                                task.subtasks_total }} completadas
+                            </span>
+                            {% endif %}
                         </div>
-
-                        <div class="d-flex align-items-center gap-2 ms-5 ms-sm-0">
-                            <a href="{{ url_for('tasks.edit_task', task_id=task.id) }}" class="btn btn-sm btn-light border rounded-3">
-                                <i class="bi bi-pencil"></i>
-                            </a>
-                        </div>
+                        <small class="text-muted">
+                            Estado: <strong>{{ task.status | replace('_', ' ') | capitalize }}</strong>
+                            {% if task.due_date %}
+                            · <i class="bi bi-calendar-event ms-1"></i> Vence: {{ task.due_date.strftime('%d/%m/%Y
+                            %H:%M') if task.due_date.hour or task.due_date.minute else
+                            task.due_date.strftime('%d/%m/%Y') }}
+                            {% endif %}
+                        </small>
                     </div>
-                {% endfor %}
+                </div>
+
+                <div class="d-flex align-items-center gap-2 ms-5 ms-sm-0">
+                    <a href="{{ url_for('tasks.edit_task', task_id=task.id) }}"
+                        class="btn btn-sm btn-light border rounded-3">
+                        <i class="bi bi-pencil"></i>
+                    </a>
+                </div>
             </div>
+            {% endfor %}
+        </div>
         {% else %}
-            <div class="text-center py-4">
-                <p class="text-muted mb-2">No tienes tareas pendientes ni en progreso en este momento.</p>
-                <a href="{{ url_for('tasks.create_task') }}" class="btn btn-sm btn-primary rounded-3">
-                    <i class="bi bi-plus-lg me-1"></i>Crear primera tarea
-                </a>
-            </div>
+        <div class="text-center py-4">
+            <p class="text-muted mb-2">No tienes tareas pendientes ni en progreso en este momento.</p>
+            <a href="{{ url_for('tasks.create_task') }}" class="btn btn-sm btn-primary rounded-3">
+                <i class="bi bi-plus-lg me-1"></i>Crear primera tarea
+            </a>
+        </div>
         {% endif %}
     </div>
 </div>
