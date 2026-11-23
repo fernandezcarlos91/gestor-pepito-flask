@@ -5,6 +5,9 @@ Flask-Login==0.6.3
 Flask-Migrate==4.0.7
 Werkzeug==3.0.4
 
+# Servidor de producción WSGI para Render y despliegues Linux
+gunicorn==22.0.0
+
 # Conector MySQL y variables de entorno
 PyMySQL==1.1.1
 cryptography==43.0.1

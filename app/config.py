@@ -19,9 +19,14 @@ def build_database_uri() -> str:
     """
     Obtiene la URI de base de datos desde DATABASE_URL o la construye
     a partir de MYSQL_USER, MYSQL_PASSWORD, MYSQL_HOST, MYSQL_PORT y MYSQL_DATABASE.
+    Asegura el esquema 'mysql+pymysql://' para compatibilidad con PyMySQL en servicios nube.
     """
     database_url = os.environ.get("DATABASE_URL")
     if database_url:
+        # Algunos proveedores de base de datos externa inyectan 'mysql://'
+        # SQLAlchemy requiere 'mysql+pymysql://' para utilizar el driver PyMySQL
+        if database_url.startswith("mysql://"):
+            database_url = database_url.replace("mysql://", "mysql+pymysql://", 1)
         return database_url
 
     mysql_user = os.environ.get("MYSQL_USER", "USUARIO")
@@ -45,6 +50,12 @@ class Config:
     # URI de conexión a MySQL mediante PyMySQL
     SQLALCHEMY_DATABASE_URI = build_database_uri()
     SQLALCHEMY_TRACK_MODIFICATIONS = False
+
+    # Opciones del motor SQLAlchemy para reconexión y estabilidad en MySQL remoto (Render / Cloud)
+    SQLALCHEMY_ENGINE_OPTIONS = {
+        "pool_recycle": 280,
+        "pool_pre_ping": True,
+    }
 
     # Temas visuales disponibles en la plataforma
     AVAILABLE_THEMES = ["default", "ocean", "forest", "sunset", "emprendedora"]
