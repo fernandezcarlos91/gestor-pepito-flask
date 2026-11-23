@@ -61,9 +61,9 @@ class Config:
     GEMINI_API_KEY = os.environ.get("GEMINI_API_KEY", "")
     GEMINI_MODEL = os.environ.get("GEMINI_MODEL", "gemini-1.5-flash")
 
-    # Configuración futura para Google Calendar API
+    # Configuración para Google Calendar API
     GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "")
     GOOGLE_CLIENT_SECRET = os.environ.get("GOOGLE_CLIENT_SECRET", "")
     GOOGLE_REDIRECT_URI = os.environ.get(
-        "GOOGLE_REDIRECT_URI", "http://localhost:5000/calendar/oauth2callback"
+        "GOOGLE_REDIRECT_URI", "http://127.0.0.1:5001/calendar/oauth/callback"
     )
