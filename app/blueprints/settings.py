@@ -5,6 +5,7 @@ cambiar su contraseña, seleccionar uno de los 5 temas visuales
 (default, ocean, forest, sunset, emprendedora) y actualizar su avatar mediante
 subida de archivo local (png, jpg, jpeg, webp hasta 2 MB) o quitarlo.
 """
+import base64
 import os
 import re
 import uuid
@@ -28,6 +29,12 @@ settings_bp = Blueprint("settings", __name__)
 # Extensiones permitidas y límite de tamaño (2 MB) para el avatar
 ALLOWED_EXTENSIONS: Set[str] = {"png", "jpg", "jpeg", "webp"}
 MAX_AVATAR_BYTES: int = 2 * 1024 * 1024
+MIME_BY_EXTENSION: Dict[str, str] = {
+    "png": "image/png",
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "webp": "image/webp",
+}
 
 # Validación básica de formato de correo electrónico
 EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
@@ -223,9 +230,10 @@ def update_theme():
 @login_required
 def update_avatar():
     """
-    Actualiza el avatar del usuario mediante subida de archivo local
-    en app/static/uploads/avatars/ (png, jpg, jpeg, webp, máx. 2 MB),
-    o permite quitarlo para restablecer las iniciales.
+    Actualiza el avatar del usuario guardándolo de forma persistente en la
+    base de datos como data URI Base64 (png, jpg, jpeg, webp, máx. 2 MB)
+    para evitar pérdidas en entornos efímeros (como Render), o permite quitarlo
+    para restablecer las iniciales.
     """
     action = request.form.get("action", "upload").strip()
 
@@ -239,7 +247,7 @@ def update_avatar():
 
     uploaded_file = request.files.get("avatar_file")
 
-    # Subida de archivo local
+    # Subida y persistencia de imagen en base de datos
     if uploaded_file and uploaded_file.filename:
         ext = get_file_extension(uploaded_file.filename)
         if ext not in ALLOWED_EXTENSIONS:
@@ -250,9 +258,8 @@ def update_avatar():
             return redirect(url_for("settings.settings_view"))
 
         # Medir tamaño del archivo de forma segura
-        uploaded_file.stream.seek(0, os.SEEK_END)
-        file_size = uploaded_file.stream.tell()
-        uploaded_file.stream.seek(0)
+        file_bytes = uploaded_file.read()
+        file_size = len(file_bytes)
 
         if file_size <= 0:
             flash("El archivo seleccionado está vacío.", "warning")
@@ -266,28 +273,16 @@ def update_avatar():
             )
             return redirect(url_for("settings.settings_view"))
 
-        upload_folder = get_avatars_upload_folder()
-        safe_ext = secure_filename(ext) or ext
-        unique_name = f"avatar_u{current_user.id}_{uuid.uuid4().hex[:10]}.{safe_ext}"
-        destination_path = os.path.join(upload_folder, unique_name)
-
-        try:
-            uploaded_file.save(destination_path)
-        except OSError:
-            flash(
-                "No fue posible guardar el archivo en el servidor. Inténtalo nuevamente.",
-                "danger",
-            )
-            return redirect(url_for("settings.settings_view"))
-
-        # Limpiar avatar local anterior si existía
+        # Limpiar avatar local anterior en disco si existía previamente
         delete_old_local_avatar(current_user.avatar_url)
 
-        # Guardar ruta relativa accesible desde el navegador
-        current_user.avatar_url = f"/static/uploads/avatars/{unique_name}"
+        # Codificar en Data URI Base64 persistente para servir directamente sin depender del disco
+        mime_type = MIME_BY_EXTENSION.get(ext, "image/jpeg")
+        b64_encoded = base64.b64encode(file_bytes).decode("ascii")
+        current_user.avatar_url = f"data:{mime_type};base64,{b64_encoded}"
         db.session.commit()
 
-        flash("Tu foto de perfil se ha subido y actualizado correctamente.", "success")
+        flash("Tu foto de perfil se ha subido y guardado exitosamente.", "success")
         return redirect(url_for("settings.settings_view"))
 
     flash(

@@ -112,7 +112,7 @@ En el ecosistema del microemprendimiento chileno, es común que una misma person
 
 1. **Gestión Multinegocio:** Administración visual de proyectos con asignación de código de color hexadecimal (ej. `#F59E0B`, `#10B981`, `#6366F1`) e íconos identificatorios (catálogo de 24 íconos Bootstrap Icons con mapeo retrocompatible). Incorpora una regla de borrado seguro que previene la eliminación accidental de un emprendimiento si existen tareas vinculadas.
 2. **Tareas y Checklists Operativos:** Registro de tareas con fecha límite, niveles de prioridad (*baja, media, alta, urgente*) y estados operativos (*pendiente, en progreso, completada*). Cada tarea admite una lista dinámica de subtareas ordenadas que pueden marcarse en tiempo real vía AJAX sin recargar la página, actualizando barras de progreso y porcentajes en vivo.
-3. **Asistente Inteligente Conversacional (Pepito IA):** Motor impulsado por la API de Groq Cloud (modelos de lenguaje de alta velocidad de inferencia, por defecto `openai/gpt-oss-20b` con fallbacks a `openai/gpt-oss-120b` y `qwen/qwen3.8-27b`). El asistente inyecta el contexto vivo de la usuaria (emprendimientos, conteos de pendientes, próximas tareas a vencer) y posee capacidades de ejecución controlada: cuando el usuario le instruye crear una tarea en lenguaje natural, el modelo genera un bloque estructurado `task_action` que el backend valida, persiste en MySQL y sincroniza en la agenda.
+3. **Asistente Inteligente Conversacional (Pepito IA):** Motor impulsado por la API de Groq Cloud (modelos de lenguaje de alta velocidad de inferencia; por defecto `openai/gpt-oss-20b` con fallbacks a `openai/gpt-oss-120b` y `qwen/qwen3.8-27b`, definidos literalmente en `app/services/groq_service.py`). El asistente inyecta el contexto vivo de la usuaria (emprendimientos, conteos de pendientes, próximas tareas a vencer) y posee capacidades de ejecución controlada: cuando el usuario le instruye crear una tarea en lenguaje natural, el modelo genera un bloque estructurado `task_action` que el backend valida, persiste en MySQL y sincroniza en la agenda.
 4. **Agenda y Sincronización con Google Calendar:** Cuadrícula de calendario mensual con navegación temporal, filtrado dinámico por emprendimiento mediante botones tipo píldora, listado cronológico mensual y conexión OAuth2 mediante protocolo offline que permite canjear un `refresh_token` persistente. Las tareas con fecha límite pueden sincronizarse de manera manual o automática, guardando el identificador del evento de Google (`google_event_id`).
 5. **Personalización y Accesibilidad Visual:** Selección entre 5 temas cromáticos completos (*Corporativo Default, Océano, Bosque, Atardecer y Emprendedora*) persistidos a nivel de usuario e inyectados vía atributo CSS `data-theme`, garantizando alto contraste en barras laterales y componentes. Admite además la subida y procesamiento local de foto de perfil (PNG, JPG, WEBP de hasta 2 MB) o el renderizado automático de iniciales.
 
@@ -388,8 +388,8 @@ graph TD
     subgraph Persistencia["Capa de Datos y Migraciones"]
         ORM["SQLAlchemy ORM (app/models.py)"]
         Alembic["Flask-Migrate (Alembic)"]
-        MySQL_DB[("Base de Datos MySQL 8.0+")]
-        FileSystem["Sistema de Archivos Local (static/uploads/avatars)"]
+        MySQL_DB[("Base de Datos MySQL / TiDB Cloud (users.avatar_url LONGTEXT)")]
+        FileSystem["Sistema de Archivos Local (retrocompatibilidad avatars legacy)"]
     end
 
     subgraph APIs_Externas["Servicios Cloud Externos"]
@@ -670,23 +670,33 @@ sequenceDiagram
   - `google_sync()` (`GET`, `POST` en `/calendar/sync`): Sincroniza manualmente todas las tareas pendientes con fecha hacia el calendario principal de Google Calendar, reportando cuántas fueron sincronizadas con éxito o presentaron error.
 
 ### 6.8 Módulo de Ajustes y Personalización (`app/blueprints/settings.py`)
-- **Propósito:** Administración del perfil, seguridad, tema visual y avatar local de la usuaria.
-- **Constantes:** `THEME_CATALOG` con los 5 temas visuales, límites de 2 MB y extensiones permitidas (`png, jpg, jpeg, webp`).
+- **Propósito:** Administración del perfil, seguridad, tema visual y avatar de la usuaria con persistencia directa en base de datos.
+- **Constantes:** `THEME_CATALOG` con los 5 temas visuales, límites de 2 MB (`MAX_AVATAR_BYTES`), extensiones permitidas (`png, jpg, jpeg, webp`) y mapeo a tipos MIME (`MIME_BY_EXTENSION`).
 - **Funciones y Rutas:**
   - `settings_view()` (`GET` en `/settings/`): Renderiza la pantalla de ajustes con los 5 temas visuales, formulario de avatar y datos personales.
   - `update_profile()` (`POST` en `/settings/profile`): Actualiza `full_name` y `email`, verificando que ningún otro usuario tenga el mismo correo.
   - `update_password()` (`POST` en `/settings/password`): Valida la contraseña actual con `check_password()`, verifica longitud mínima de 6 caracteres y coincidencia de confirmación, actualizando el hash con `set_password()`.
   - `update_theme()` (`POST` en `/settings/theme`): Valida y guarda el tema visual en `current_user.theme`.
   - `update_avatar()` (`POST` en `/settings/avatar`):
-    - Acción `upload`: Valida extensión y tamaño (máx. 2 MB), genera un nombre único (`avatar_u{id}_{uuid}.ext`), elimina el avatar local anterior del disco si existía, guarda el archivo en `app/static/uploads/avatars/` y registra la URL relativa `/static/uploads/avatars/...`.
-    - Acción `remove`: Elimina el archivo físico del disco y establece `avatar_url = None`, reactivando la generación de iniciales.
+    - Acción `upload`: Valida extensión (`png, jpg, jpeg, webp`) y tamaño (máx. 2 MB). Codifica la imagen en Base64 bajo el formato Data URI (`data:image/<tipo>;base64,...`) y la guarda de manera persistente en el campo `avatar_url` (tipo `Text` / `LONGTEXT`) de la base de datos, garantizando que el avatar se preserve sin pérdidas cuando el servidor efímero en Render se reinicia o entra en reposo. Limpia cualquier archivo físico local residual del disco si existía previamente.
+    - Acción `remove`: Limpia cualquier archivo físico anterior en disco si existía y establece `avatar_url = None` en la base de datos, reactivando de inmediato la generación de iniciales en la barra lateral y ajustes.
 
 ### 6.9 Servicio de IA Groq (`app/services/groq_service.py`)
 - **Propósito:** Motor conversacional y de ejecución para "Pepito IA".
 - **Características clave:**
   - `build_user_context(user)`: Construye un diccionario exhaustivo con fecha y hora actual formateada en español, lista de emprendimientos accesibles (ID, nombre, descripción), resumen numérico de métricas y tareas activas ordenadas por urgencia (limitadas por defecto a 25 para no sobrecargar tokens), más el historial reciente de mensajes.
   - `build_system_instruction(context)`: Genera un prompt de sistema blindado en español que define el rol de Pepito IA, prohíbe inventar proyectos que no figuren en la lista, instruye responder con las tareas reales y define el protocolo de emisión de acciones con el bloque `task_action`.
-  - `_call_groq_model()`: Utiliza el SDK oficial `groq` y, si no está instalado, cuenta con fallback HTTPS directo vía `urllib.request`. Admite lista de modelos candidatos con reintento automático si un modelo fue descontinuado o no está disponible (`openai/gpt-oss-20b`, `openai/gpt-oss-120b`, `qwen/qwen3.8-27b`).
+  - `_call_groq_model()` y modelos de fallback: Utiliza el SDK oficial `groq` y, si no está instalado, cuenta con fallback HTTPS directo vía `urllib.request`. Admite lista de modelos candidatos con reintento automático si un modelo configurado no está disponible, fue descontinuado o devuelve error 404.
+    - **Verificación exacta en código:** En `app/services/groq_service.py` (líneas 38-42), la tupla `FALLBACK_GROQ_MODELS` está definida literalmente como:
+      ```python
+      DEFAULT_GROQ_MODEL = "openai/gpt-oss-20b"
+      FALLBACK_GROQ_MODELS = (
+          "openai/gpt-oss-20b",
+          "openai/gpt-oss-120b",
+          "qwen/qwen3.8-27b",
+      )
+      ```
+    - *Nota técnica sobre nomenclatura:* El identificador `qwen/qwen3.8-27b` figura textualmente así en el código fuente. El bloque de control de errores captura excepciones con `model_not_found`, `decommissioned`, `does not exist`, `do not have access` o `404` y avanza fluidamente hacia los demás modelos de la lista sin interrumpir la experiencia de usuario.
   - `process_task_actions(raw_reply, user_id)`: Detecta bloques `task_action` o `json` con expresión regular, parsea los parámetros (`project_id`, `title`, `priority`, `due_date`, `description`), resuelve el proyecto real accesible, limpia el código técnico del texto visible para la usuaria, inserta la tarea en base de datos y la sincroniza con Google Calendar si corresponde.
   - `_sanitize_error_message()`: Sanitiza mensajes de error impidiendo que claves de API (`gsk_...`, `AIza...`) se impriman accidentalmente en logs.
 
@@ -708,8 +718,12 @@ sequenceDiagram
 ### 6.12 Módulo de inicialización de datos semilla (`app/seed.py`)
 - **Propósito:** Poblado inicial e idempotente de la base de datos.
 - **Comandos de ejecución:** `flask seed` o `python -m app.seed`.
+- **Mecanismo de definición de credenciales iniciales (sin secretos en plano):**
+  - La contraseña inicial del usuario semilla se establece en `app/seed.py` mediante la invocación `user.set_password(...)` con una clave fija de desarrollo/demostración (`app/seed.py:59`).
+  - Dicho método (`app/models.py:46-49`) procesa inmediatamente el texto mediante `werkzeug.security.generate_password_hash(password, method="pbkdf2:sha256")`, por lo que en la base de datos solo se almacena el hash criptográfico con sal y nunca texto plano.
+  - *Recomendación arquitectónica de seguridad:* Para entornos productivos se recomienda refactorizar `app/seed.py` para leer este valor desde una variable de entorno dedicada (ej. `SEED_USER_PASSWORD`) y no mantener cadenas estáticas en el repositorio.
 - **Datos inicializados:**
-  - Usuaria: Marcia Guzmán (`marcia@gestorpepito.cl` / `marcia123` / tema `emprendedora`).
+  - Usuaria: Marcia Guzmán (`marcia@gestorpepito.cl` / `[contraseña inicial definida en seed]` / tema `emprendedora`).
   - Proyectos:
     1. *El Rinconcito de Emiliano* (`#F59E0B`, ícono `UtensilsCrossed` / `bi-cup-hot-fill`).
     2. *Tierra de Bichos* (`#10B981`, ícono `Sprout` / `bi-flower1`).
@@ -746,8 +760,8 @@ sequenceDiagram
 | **FN-23** | Desconectar Calendar | Desvinculación de cuenta de Google | Autenticado | Sesión activa | `google_refresh_token` establecido en `NULL` | No afecta las tareas locales existentes ni borra eventos en Google. | `app/blueprints/calendar_bp.py` | Completa |
 | **FN-24** | Sincronización manual | Sincronizar todas las tareas con fecha | Autenticado | Google conectado | Eventos creados/actualizados en Google Calendar | Informa resumen exacto de tareas exitosas y tareas con error. | `app/blueprints/calendar_bp.py` | Completa |
 | **FN-25** | Selector de 5 temas | Personalización de la paleta visual de la app | Autenticado | Sesión activa | Tema guardado en BD e inyectado en `data-theme` | Solo permite temas del catálogo (`default, ocean, forest, sunset, emprendedora`). | `app/blueprints/settings.py`<br>`settings/index.html` | Completa |
-| **FN-26** | Subida local de avatar | Actualización de foto de perfil (máx. 2 MB) | Autenticado | Sesión activa | Imagen guardada en `static/uploads/avatars/` y vinculada | Valida extensiones (`png, jpg, jpeg, webp`). Limpia imagen anterior del disco. | `app/blueprints/settings.py` | Completa |
-| **FN-27** | Quitar avatar (iniciales) | Restablecimiento de iniciales de usuario | Autenticado | Avatar configurado | Archivo borrado de disco, `avatar_url = NULL` | Muestra iniciales mayúsculas (ej. "MG") en sidebar y ajustes. | `app/blueprints/settings.py` | Completa |
+| **FN-26** | Subida y persistencia de avatar | Actualización de foto de perfil (máx. 2 MB) persistida en BD | Autenticado | Sesión activa | Imagen guardada en BD como Data URI Base64 (`data:image/<tipo>;base64,...`) y servida en UI | Valida extensiones (`png, jpg, jpeg, webp`). Columna `LONGTEXT` previene pérdidas en Render. | `app/blueprints/settings.py` | Completa |
+| **FN-27** | Quitar avatar (iniciales) | Restablecimiento de iniciales de usuario | Autenticado | Avatar configurado | `avatar_url = NULL` en BD y limpieza de disco si aplicaba | Muestra iniciales mayúsculas (ej. "MG") en sidebar y ajustes. | `app/blueprints/settings.py` | Completa |
 | **FN-28** | Actualizar perfil y clave | Edición de nombre, correo y contraseña | Autenticado | Sesión activa | Datos actualizados en BD | Verifica correo único. Valida contraseña actual antes de actualizar. | `app/blueprints/settings.py` | Completa |
 
 ---
@@ -757,7 +771,7 @@ sequenceDiagram
 ### 8.1 Flujo de inicio de sesión y recuperación de entorno
 1. La usuaria accede a la URL base de la aplicación (ej. `http://localhost:5000/`).
 2. Al no poseer sesión activa, el sistema la redirige automáticamente a `/auth/login`.
-3. Ingresa su correo electrónico (`marcia@gestorpepito.cl`) y contraseña (`marcia123`).
+3. Ingresa su correo electrónico (`marcia@gestorpepito.cl`) y la contraseña inicial provista por el administrador (configurada en el seed).
 4. Opcionalmente marca la casilla *"Mantener mi sesión iniciada"*.
 5. Presiona el botón *"Ingresar al Panel"*.
 6. El sistema valida las credenciales y la redirige al Dashboard (`/`), mostrando un mensaje de bienvenida personalizado: *"¡Bienvenida de vuelta, Marcia Guzmán!"*.
@@ -922,7 +936,7 @@ Representa a los usuarios del sistema (en la práctica comunitaria, la socia Mar
 | `email` | `VARCHAR(120)` | NO | Ninguno | Unique, Index (`ix_users_email`) | Correo electrónico de acceso |
 | `password_hash` | `VARCHAR(255)` | NO | Ninguno | Ninguna | Hash seguro de contraseña (`pbkdf2:sha256`) |
 | `full_name` | `VARCHAR(120)` | NO | Ninguno | Ninguna | Nombre y apellido del usuario |
-| `avatar_url` | `VARCHAR(255)` | SÍ | `NULL` | Ninguna | Ruta web al avatar local (`/static/uploads/...`) |
+| `avatar_url` | `TEXT` / `LONGTEXT` | SÍ | `NULL` | Ninguna | Data URI Base64 (`data:image/<tipo>;base64,...`) persistente en BD o ruta previa |
 | `theme` | `VARCHAR(50)` | NO | `'default'` | Ninguna | Tema visual activo (`default, ocean, forest, sunset, emprendedora`) |
 | `google_refresh_token` | `TEXT` | SÍ | `NULL` | Ninguna | Token OAuth2 de actualización para Google Calendar |
 | `created_at` | `DATETIME` | NO | `utc_now` | Ninguna | Fecha y hora UTC de registro |
@@ -1020,7 +1034,7 @@ erDiagram
         string email UK "NOT NULL, ix_users_email"
         string password_hash "NOT NULL, pbkdf2:sha256"
         string full_name "NOT NULL"
-        string avatar_url "NULLABLE"
+        text avatar_url "NULLABLE, Data URI Base64 o URL"
         string theme "NOT NULL, default 'default'"
         text google_refresh_token "NULLABLE"
         datetime created_at "NOT NULL, UTC"
@@ -1093,7 +1107,7 @@ erDiagram
 
 ### 10.5 Datos semilla iniciales (`flask seed`)
 - **Archivo:** `app/seed.py`
-- **Idempotencia:** Verifica previamente si `User.query.filter_by(email="marcia@gestorpepito.cl").first()` existe; si no, lo inserta con la contraseña `marcia123` hasheada. Recorre la lista `INITIAL_PROJECTS` e inserta los 3 emprendimientos si sus slugs no existen.
+- **Idempotencia:** Verifica previamente si `User.query.filter_by(email="marcia@gestorpepito.cl").first()` existe; si no, lo inserta con la contraseña inicial de demostración hasheada con `pbkdf2:sha256`. Recorre la lista `INITIAL_PROJECTS` e inserta los 3 emprendimientos si sus slugs no existen.
 - **Resultado:**
   - Usuaria: Marcia Guzmán
   - Proyectos: *El Rinconcito de Emiliano* (`#F59E0B`), *Tierra de Bichos* (`#10B981`) y *Gigantos Juegos* (`#6366F1`).
@@ -1411,11 +1425,11 @@ El sistema opera bajo un esquema REST tradicional complementado con endpoints AJ
 - En proyectos, la función `get_accessible_projects(user_id)` restringe los registros a los creados por el usuario o a proyectos globales del sistema (`user_id IS NULL`).
 
 ### 13.4 Sanitización, validaciones y subida de archivos
-- **Avatares locales:**
-  - Validación de extensiones permitidas: `ALLOWED_AVATAR_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}`.
-  - Verificación de tamaño de archivo tanto en el cliente como en el backend: `MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024` (2 MB).
-  - Sanitización del nombre de archivo con `secure_filename()` y generación de nombres únicos aleatorios basados en UUID (`avatar_u{id}_{uuid}.ext`), evitando sobrescrituras y ataques de ejecución de scripts remotos.
-  - Eliminación segura del archivo anterior en disco al subir uno nuevo o al quitar el avatar.
+- **Avatares de usuario y persistencia en Base de Datos:**
+  - Validación estricta de extensiones permitidas: `ALLOWED_AVATAR_EXTENSIONS = {"png", "jpg", "jpeg", "webp"}`.
+  - Verificación de tamaño de archivo tanto en el cliente (`validateAvatarFileSize()`) como en el backend: `MAX_AVATAR_SIZE_BYTES = 2 * 1024 * 1024` (2 MB).
+  - Persistencia resiliente para entornos efímeros (como Render): La imagen se codifica en Base64 bajo el estándar Data URI (`data:image/<tipo>;base64,...`) y se persiste directamente en la columna `avatar_url` (`Text` / `LONGTEXT`), eliminando la pérdida de avatares tras reinicios o suspensión del servidor.
+  - Retrocompatibilidad y limpieza: Si existía un archivo de imagen anterior en el disco local (`/static/uploads/avatars/`), se elimina de forma segura tanto al subir una nueva foto como al pulsar *"Quitar avatar y usar iniciales"*.
 - **Sanitización de logs frente a credenciales:**
   - La función `_sanitize_error_message()` en `groq_service.py` y `gemini_service.py` oculta cualquier aparición de claves API (patrones `gsk_...` y `AIza...`) antes de escribir en los archivos de registro o consola.
 - **Protección contra Open Redirect:**
@@ -1451,16 +1465,16 @@ El sistema opera bajo un esquema REST tradicional complementado con endpoints AJ
 
 ## 15. CONFIGURACIÓN Y VARIABLES DE ENTORNO
 
-Todas las configuraciones se cargan desde el entorno o desde un archivo `.env` en la raíz del proyecto mediante `python-dotenv`.
+Todas las configuraciones se cargan desde el entorno o desde un archivo `.env` en la raíz del proyecto mediante `python-dotenv`. La siguiente tabla detalla las **18 variables de entorno** soportadas por el sistema:
 
 | Variable | Tipo / Formato | Obligatoria | Valor por Defecto | Propósito / Descripción | Ejemplo Ficticio |
 | :--- | :--- | :---: | :--- | :--- | :--- |
 | `FLASK_APP` | String | SÍ | `run.py` | Archivo de entrada para comandos CLI de Flask | `run.py` |
 | `FLASK_ENV` | String | NO | `development` | Entorno de ejecución (`development` / `production`) | `production` |
 | `FLASK_DEBUG` | Boolean (0/1) | NO | `1` en dev, `0` en prod | Activa o desactiva el recargador y depurador interactivo | `0` |
-| `PORT` | Integer | NO | `5000` | Puerto TCP en el que escucha el servidor web | `5000` |
+| `PORT` | Integer | NO | `5000` (en `run.py`) / `5001` (recomendado dev) | Puerto TCP del servidor web. En macOS se recomienda 5001 para evitar conflictos con AirPlay. | `5001` |
 | `SECRET_KEY` | String | SÍ (en prod) | `dev-secret-key-gestor-pepito` | Llave secreta para firmar cookies de sesión | `c4b18f8e7a63d90...` |
-| `DATABASE_URL` | URI String | NO | `mysql+pymysql://...` | URI completa de conexión a MySQL. Si existe, tiene prioridad sobre variables individuales. | `mysql+pymysql://pepito_usr:P@ss123@127.0.0.1:3306/gestor_pepito` |
+| `DATABASE_URL` | URI String | NO | `mysql+pymysql://...` | URI completa de conexión a MySQL / TiDB Cloud. Si existe, tiene prioridad sobre variables individuales. | `mysql+pymysql://pepito_usr:P@ss123@127.0.0.1:3306/gestor_pepito` |
 | `MYSQL_USER` | String | SÍ* | `USUARIO` | Usuario de la base de datos MySQL (si no se usa DATABASE_URL) | `marcia_db` |
 | `MYSQL_PASSWORD` | String | SÍ* | `PASSWORD` | Contraseña del usuario MySQL | `MiClaveSegura2026!` |
 | `MYSQL_HOST` | String | SÍ* | `localhost` | Host o dirección IP del servidor MySQL | `127.0.0.1` |
@@ -1470,11 +1484,18 @@ Todas las configuraciones se cargan desde el entorno o desde un archivo `.env` e
 | `GROQ_MODEL` | String | NO | `openai/gpt-oss-20b` | Identificador del modelo de inferencia en Groq | `openai/gpt-oss-20b` |
 | `GOOGLE_CLIENT_ID` | String | SÍ (para GCal) | `""` | ID de cliente OAuth2 web emitido por Google Cloud Console | `123456789-xyz.apps.googleusercontent.com` |
 | `GOOGLE_CLIENT_SECRET` | String | SÍ (para GCal) | `""` | Secreto de cliente OAuth2 emitido por Google Cloud Console | `GOCSPX-AbCdEf...` |
-| `GOOGLE_REDIRECT_URI` | URI String | NO | `http://127.0.0.1:5001/calendar/oauth/callback` | URI de retorno registrada en la consola de Google OAuth | `http://127.0.0.1:5001/calendar/oauth/callback` |
+| `GOOGLE_REDIRECT_URI` | URI String | NO | `http://127.0.0.1:5001/calendar/oauth/callback` | URI de retorno autorizada en Google Cloud Console para OAuth2 | `http://127.0.0.1:5001/calendar/oauth/callback` |
 | `GEMINI_API_KEY` | String | NO | `""` | Clave API de Google Gemini (proveedor IA opcional/legado) | `AIzaSyD-12345...` |
 | `GEMINI_MODEL` | String | NO | `gemini-1.5-flash` | Modelo de Google Gemini | `gemini-1.5-flash` |
 
 *\* Obligatoria si no se define la variable `DATABASE_URL`.*
+
+> [!IMPORTANT]
+> **Coherencia Crítica de Puertos en Desarrollo (`PORT` vs. `GOOGLE_REDIRECT_URI`):**
+> - En `run.py` (línea 12), el puerto se lee con `int(os.environ.get("PORT", 5000))`, teniendo como fallback el puerto **5000**.
+> - Sin embargo, en `.env.example`, `.env` y el fallback de `app/config.py` (línea 68), `GOOGLE_REDIRECT_URI` está configurada explícitamente en el puerto **5001** (`http://127.0.0.1:5001/calendar/oauth/callback`).
+> - **Causa técnica del desfase:** En sistemas operativos macOS (Monterey, Ventura, Sonoma, Sequoia), el puerto 5000 suele estar reservado por defecto para el receptor de *AirPlay* del sistema (`AirPlay Receiver`), provocando el error `Address already in use`. Por ello, el desarrollo local y las credenciales de Google OAuth fueron orientadas al puerto **5001**.
+> - **Regla de sincronía obligatoria:** Para que el flujo de vinculación con Google Calendar funcione en desarrollo local sin arrojar el error `redirect_uri_mismatch` de Google, **el servidor Flask debe correr en el puerto 5001**. Esto se logra definiendo `PORT=5001` en el archivo `.env` o ejecutando `PORT=5001 python run.py` (o `flask run --port=5001`). Si el desarrollador prefiere ejecutar en el puerto 5000, debe actualizar simultáneamente `GOOGLE_REDIRECT_URI=http://127.0.0.1:5000/calendar/oauth/callback` en su archivo `.env` y en la consola de Google Cloud.
 
 ---
 
@@ -1483,7 +1504,7 @@ Todas las configuraciones se cargan desde el entorno o desde un archivo `.env` e
 ### 16.1 Requisitos previos
 - Sistema Operativo: Linux (Ubuntu 20.04+, Debian 11+), macOS (12+) o Windows (con WSL2 recomendado).
 - Python 3.9 o superior instalado (`python3 --version`).
-- Servidor de base de datos MySQL 8.0+ o MariaDB 10.4+ en ejecución.
+- Servidor de base de datos MySQL 8.0+ o MariaDB 10.4+ en ejecución (o base de datos remota TiDB Cloud Serverless con soporte TLS).
 - Gestor de paquetes `pip` y soporte de entornos virtuales `venv`.
 
 ### 16.2 Instalación paso a paso
@@ -1520,6 +1541,7 @@ Todas las configuraciones se cargan desde el entorno o desde un archivo `.env` e
    # Editar con nano o vim:
    nano .env
    ```
+   *Nota:* Asegurarse de fijar `PORT=5001` para que coincida con `GOOGLE_REDIRECT_URI=http://127.0.0.1:5001/calendar/oauth/callback`.
 6. **Ejecutar migraciones de base de datos (Alembic):**
    ```bash
    flask db upgrade
@@ -1538,16 +1560,25 @@ Todas las configuraciones se cargan desde el entorno o desde un archivo `.env` e
    ```
 
 ### 16.3 Ejecución en desarrollo
+Para garantizar coherencia con la URI de redirección de Google Calendar configurada en el puerto 5001:
+
 ```bash
-python run.py
+# Opción 1: Ejecución directa con run.py definiendo el puerto 5001 (Recomendado)
+PORT=5001 python run.py
 ```
 O utilizando la CLI de Flask:
 ```bash
-flask run --host=0.0.0.0 --port=5000
+# Opción 2: CLI de Flask en puerto 5001
+flask run --host=0.0.0.0 --port=5001
 ```
-La aplicación estará accesible en: `http://localhost:5000` (o `http://127.0.0.1:5001` según la configuración del puerto).
+La aplicación estará accesible en: `http://localhost:5001` (o `http://127.0.0.1:5001`).
 
-### 16.4 Despliegue en producción
+### 16.4 Despliegue en producción: Componentes del Repo vs. Recomendaciones
+
+> [!NOTE]
+> **Distinción entre Archivos del Repositorio y Recomendaciones de Servidor:**
+> - **Incluido en el repositorio:** `wsgi.py` (punto de entrada WSGI), `run.py` (entrypoint de desarrollo), `requirements.txt` (que incluye `gunicorn==22.0.0`), `app/seed.py`, `migrations/` y `.env.example`.
+> - **NO incluido en el repositorio (Recomendaciones de administración externa):** Archivos de unidad de Linux Systemd (`/etc/systemd/system/gestorpepito.service`), archivos de sitios de Nginx (`/etc/nginx/sites-available/`) y certificados SSL con Certbot. Estos corresponden a configuraciones del sistema operativo anfitrión que el equipo de operaciones debe aprovisionar según su infraestructura.
 
 #### 16.4.1 Despliegue en PaaS moderno (Render + TiDB Cloud Serverless)
 Para desplegar la aplicación en Render como **Web Service** conectado a una base de datos MySQL compatible como **TiDB Cloud Serverless**:
@@ -1575,13 +1606,15 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
    - `GROQ_MODEL`: Modelo LLM utilizado (`openai/gpt-oss-20b`).
    - `GOOGLE_CLIENT_ID`: Identificador de cliente OAuth 2.0 de Google.
    - `GOOGLE_CLIENT_SECRET`: Clave secreta OAuth 2.0 de Google.
-   - `GOOGLE_REDIRECT_URI`: URL de callback autorizada del servicio (ejemplo: `https://gestor-pepito.onrender.com/calendar/oauth/callback`).
+   - `GOOGLE_REDIRECT_URI`: URL de callback autorizada del servicio en producción (ejemplo: `https://gestor-pepito.onrender.com/calendar/oauth/callback`).
 5. **Resiliencia de conexiones a MySQL remoto:**
    - En `app/config.py`, se configuran `pool_recycle = 280` y `pool_pre_ping = True` para evitar fallos por conexiones caídas o tiempos de inactividad del pool de MySQL remoto.
 
-#### 16.4.2 Despliegue tradicional en VPS Linux (Nginx + Systemd + Gunicorn)
+#### 16.4.2 Despliegue tradicional en VPS Linux (Nginx + Systemd + Gunicorn - Guía Externa Recomendada)
+*(Esta subsección describe la configuración sugerida en el sistema operativo del servidor; estos archivos de configuración de Systemd y Nginx residen en el host y no dentro del repositorio git).*
+
 1. **Servidor WSGI Gunicorn:**
-   Instalar dependencias de producción (`requirements.txt` ya incluye `gunicorn==22.0.0`):
+   Instalar dependencias del proyecto (`requirements.txt` ya incluye `gunicorn==22.0.0`):
    ```bash
    pip install -r requirements.txt
    ```
@@ -1589,7 +1622,7 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
    ```bash
    gunicorn -w 3 -b 127.0.0.1:5000 wsgi:app
    ```
-3. **Configuración de servicio Systemd (`/etc/systemd/system/gestorpepito.service`):**
+3. **Archivo de servicio Systemd recomendado (`/etc/systemd/system/gestorpepito.service` en el host):**
    ```ini
    [Unit]
    Description=Instancia Gunicorn para Gestor Pepito
@@ -1606,7 +1639,7 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
    [Install]
    WantedBy=multi-user.target
    ```
-4. **Proxy inverso Nginx con SSL (Certbot):**
+4. **Proxy inverso Nginx con SSL (Certbot) en el host:**
    Nginx recibe el tráfico HTTPS público (puerto 443) y lo redirige internamente a `127.0.0.1:5000`, gestionando compresión gzip y sirviendo directamente los archivos estáticos de `app/static/`.
 
 ---
@@ -1689,8 +1722,8 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
    - Para no exceder los límites de tokens por minuto (TPM) ni encarecer las consultas en Groq, la función `build_user_context()` acota las tareas enviadas a un máximo de 25 (`DEFAULT_MAX_CONTEXT_TASKS = 25`) y el historial a los últimos 10 mensajes (`DEFAULT_MAX_HISTORY_MESSAGES = 10`), priorizando tareas activas de urgencia y fecha próxima.
 3. **Optimización de Cargas AJAX:**
    - La interacción con el checklist de subtareas envía payloads JSON microscópicos (< 200 bytes) y actualiza solo las partes requeridas del DOM, reduciendo drásticamente el consumo de ancho de banda en conexiones móviles lentas.
-4. **Almacenamiento Local de Archivos:**
-   - Las fotos de perfil se guardan en el sistema de archivos local (`app/static/uploads/avatars/`) y se sirven de forma estática, descargando a la base de datos de almacenar blobs pesados.
+4. **Persistencia Directa de Avatares en Base de Datos:**
+   - Para evitar la pérdida de fotografías en servidores con sistema de archivos efímero (como Render), los avatares se almacenan como Data URIs Base64 (`data:image/<tipo>;base64,...`) en la columna `avatar_url` (`LONGTEXT` en MySQL), sirviéndose directamente en línea sin depender de almacenamiento local volátil.
 5. **Índices en Base de Datos:**
    - Índices únicos sobre `users.email` y `projects.slug`, optimizando las consultas de búsqueda y validación de unicidad.
 
@@ -1767,8 +1800,8 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
 - Cuenta de Google (opcional, solo requerida si desea sincronizar con Google Calendar).
 
 ### 23.2 Primeros pasos (Guía de inicio rápido)
-1. Ingrese a la dirección web provista por el equipo técnico.
-2. Escriba su correo y contraseña. Si es su primera vez, utilice las credenciales iniciales (`marcia@gestorpepito.cl` / `marcia123`).
+1. Ingrese a la dirección web provista por el equipo técnico (ej. `http://localhost:5001/` en desarrollo local con puerto sincronizado).
+2. Escriba su correo y contraseña. Si es su primera vez, utilice las credenciales iniciales provistas por el administrador (`marcia@gestorpepito.cl` / `[contraseña inicial definida en seed]`).
 3. Al ingresar, observará el menú en la barra lateral izquierda. En teléfonos móviles, toque el botón con tres líneas en la parte superior derecha para abrir el menú.
 4. Le recomendamos ir primero a **Ajustes** para cambiar su contraseña inicial por una personal y elegir el tema de color que más le agrade.
 
@@ -1786,7 +1819,7 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
 **¿Qué formatos de imagen puedo subir para mi foto de perfil?**
 > Puede subir archivos en formato PNG, JPG, JPEG o WEBP con un tamaño máximo de 2 Megabytes (MB). Si su imagen es muy pesada, el sistema le avisará antes de subirla.
 
-### 23.4 Solución de problemas y tabla de mensajes de error
+### 23.4 Solución de problemas y tabla de mensajes de error comunes
 
 | Mensaje de Error en Pantalla | Causa | Solución Paso a Paso |
 | :--- | :--- | :--- |
@@ -1798,6 +1831,115 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
 | *"⚠️ Configura la variable GROQ_API_KEY en tu archivo .env..."* | El servidor no tiene configurada la clave de Groq. | Contacte al equipo técnico para que configure la variable en el archivo de configuración del servidor. |
 | *"⚠️ La imagen supera el tamaño máximo permitido de 2 MB."* | La fotografía seleccionada para el avatar es demasiado pesada. | Reduzca la resolución de la foto o elija una imagen más liviana de hasta 2 MB. |
 | *"La contraseña actual ingresada es incorrecta."* | Al intentar cambiar de clave en Ajustes, escribió mal su clave vigente. | Escriba su contraseña actual correctamente antes de definir la nueva. |
+
+### 23.5 Lista de capturas de pantalla sugeridas para el manual de usuario
+
+Para la confección visual del Manual de Usuario final, se recomienda capturar las siguientes 12 pantallas en alta resolución (1920x1080 para escritorio y 390x844 para vistas móviles):
+
+| ID Sugerido | Vista / Pantalla | Propósito en el Manual de Usuario | Elementos Clave que Deben Mostrarse |
+| :--- | :--- | :--- | :--- |
+| **CAP-01** | Inicio de Sesión (`/auth/login`) | Ilustrar el acceso inicial seguro al sistema | Formulario limpio, campos de correo y contraseña, casilla "Mantener mi sesión iniciada" y botón de acceso. |
+| **CAP-02** | Dashboard General Desktop (`/`) | Mostrar la visión panorámica de la jornada | 4 tarjetas de métricas numéricas, tarjetas de los 3 emprendimientos con su borde coloreado e ícono, y lista de próximas tareas prioritarias. |
+| **CAP-03** | Menú Offcanvas en Móvil (`/`) | Explicar la navegación en teléfonos inteligentes | Barra superior móvil (`.mobile-topbar`), botón hamburguesa desplegando el menú lateral sobre el contenido, perfil y botones de sección. |
+| **CAP-04** | Mis Emprendimientos (`/projects/`) | Enseñar la gestión de múltiples negocios | Tarjetas de *El Rinconcito de Emiliano*, *Tierra de Bichos* y *Gigantos Juegos*, estadísticas de tareas activas y candado de borrado seguro. |
+| **CAP-05** | Formulario de Emprendimiento (`/projects/create`) | Guiar en la creación de un nuevo proyecto | Selector dual de color (HTML5 color picker + input hexadecimal), vista previa en vivo del badge e ícono, y grilla de 24 íconos semánticos. |
+| **CAP-06** | Listado de Tareas con Filtros (`/tasks/`) | Explicar la búsqueda y organización de compromisos | Desplegables de filtro por emprendimiento y estado, tareas con bordes de color, badges de prioridad (*Urgente, Alta, Media, Baja*) y fechas límites. |
+| **CAP-07** | Formulario de Tarea y Subtareas (`/tasks/create`) | Demostrar cómo estructurar una tarea compleja | Campos de título, proyecto, prioridad, selector de fecha/hora y la sección dinámica de subtareas con botones de agregar, subir, bajar y eliminar. |
+| **CAP-08** | Checklist Interactivo en Tarjeta (`/tasks/`) | Ilustrar el avance paso a paso sin recargar | Tarea con checklist desplegado, paso marcado con checkbox, texto tachado en tiempo real y barra de progreso calculada (ej. 67%). |
+| **CAP-09** | Asistente Pepito IA: Estado Vacío (`/chat/`) | Mostrar cómo iniciar una interacción con IA | Avatar del robot, mensaje de bienvenida personalizado y chips de sugerencias interactivas (*"¿Qué tengo urgente hoy?"*, etc.). |
+| **CAP-10** | Conversación y Acción de Tarea en Chat (`/chat/`) | Explicar la creación de tareas en lenguaje natural | Diálogo con burbujas de usuario y asistente, confirmación de creación de tarea con badge verde y fecha calculada automáticamente. |
+| **CAP-11** | Calendario Mensual con Filtros (`/calendar/`) | Guiar en la visualización temporal de compromisos | Cabecera del mes, barra de píldoras de filtro por negocio, matriz semanal (lunes a domingo), badges de tareas en celdas y estado de Google Calendar. |
+| **CAP-12** | Ajustes y Personalización (`/settings/`) | Demostrar personalización visual y seguridad | Grilla de los 5 temas visuales con sus muestras cromáticas, vista previa del avatar circular, formulario de subida (máx. 2 MB) y cambio de contraseña. |
+
+### 23.6 Catálogo exhaustivo de mensajes flash y notificaciones del sistema (Textos literales)
+
+A continuación se documentan todos los textos literales que la aplicación emite a través del sistema de mensajería flash de Flask (`get_flashed_messages`) o en las respuestas visuales de Pepito IA, junto con su categoría visual y su significado para el usuario y el soporte técnico:
+
+#### A. Mensajes del Módulo de Autenticación (`app/blueprints/auth.py`)
+- `[warning]` `"Por favor, ingresa tu correo electrónico y contraseña."` -> Emitido al enviar el formulario de login con uno o ambos campos vacíos.
+- `[success]` `"¡Bienvenida de vuelta, {user.full_name}!"` -> Emitido al autenticar satisfactoriamente la sesión.
+- `[danger]` `"Correo electrónico o contraseña incorrectos."` -> Emitido cuando el correo no existe o la contraseña no coincide con el hash almacenado.
+- `[warning]` `"Todos los campos son obligatorios para registrarse."` -> Emitido en registro si falta nombre, correo o contraseña.
+- `[warning]` `"La contraseña debe tener al menos 6 caracteres."` -> Emitido en registro si la clave tiene menos de 6 caracteres.
+- `[danger]` `"Ya existe una cuenta registrada con ese correo electrónico."` -> Emitido si el email ya está en uso en `users`.
+- `[success]` `"Cuenta creada exitosamente. ¡Hola, {new_user.full_name}!"` -> Emitido tras registrar un nuevo usuario con éxito.
+- `[info]` `"Has cerrado sesión correctamente."` -> Emitido tras cerrar la sesión con `logout_user()`.
+- `[warning]` `"Por favor, inicia sesión para acceder a esta sección."` -> Mensaje predeterminado de `Flask-Login` al intentar acceder a rutas protegidas sin sesión.
+
+#### B. Mensajes del Módulo de Emprendimientos (`app/blueprints/projects.py`)
+- `[warning]` `"El nombre del proyecto es obligatorio."` -> Emitido al crear o editar si el nombre viene vacío.
+- `[warning]` `"El color debe estar en formato hexadecimal válido (ej. #F59E0B)."` -> Emitido al crear o editar si el color no cumple la expresión regular `^#[0-9A-Fa-f]{6}$`.
+- `[danger]` `"Ya existe un proyecto con el identificador (slug) '{slug}'. Elige otro nombre o slug."` -> Emitido en creación si el slug autogenerado colisiona con un proyecto existente.
+- `[danger]` `"El slug '{slug}' ya está en uso por otro emprendimiento."` -> Emitido en edición si el nuevo slug colisiona con otro proyecto diferente al actual.
+- `[success]` `"Emprendimiento '{new_project.name}' creado exitosamente."` -> Emitido tras persistir un nuevo proyecto.
+- `[success]` `"Emprendimiento '{project.name}' actualizado correctamente."` -> Emitido tras guardar cambios en un proyecto.
+- `[danger]` `"No se puede eliminar '{project.name}' porque tiene {task_count} tarea(s) asociada(s). Elimina o reasigna sus tareas primero para evitar pérdida accidental de información."` -> **Regla de borrado seguro:** Bloquea la eliminación si existen tareas vinculadas.
+- `[info]` `"Emprendimiento '{project_name}' eliminado correctamente."` -> Emitido tras eliminar un proyecto sin tareas.
+
+#### C. Mensajes del Módulo de Tareas (`app/blueprints/tasks.py`)
+- `[warning]` `"Primero debes crear al menos un emprendimiento para registrar tareas."` -> Emitido al intentar crear una tarea si no existe ningún proyecto registrado.
+- `[warning]` `"El título de la tarea es obligatorio."` -> Emitido al crear o editar si el campo `title` está vacío.
+- `[warning]` `"Selecciona un emprendimiento válido para la tarea."` (o `"Selecciona un emprendimiento válido."`) -> Emitido si el `project_id` no existe o no es accesible por el usuario.
+- `[warning]` `"El formato de la fecha de vencimiento no es válido."` -> Emitido si la cadena de fecha no pudo ser interpretada por `parse_due_date`.
+- `[success]` `"Tarea '{new_task.title}' creada correctamente."` -> Emitido tras guardar una nueva tarea en la base de datos.
+- `[success]` `"Tarea '{task.title}' actualizada correctamente."` -> Emitido tras guardar modificaciones en una tarea.
+- `[warning]` `"Escribe un título para agregar la subtarea."` -> Emitido si se intenta añadir un paso al checklist con título vacío.
+- `[success]` `"Estado de '{task.title}' actualizado a '{task.status}'."` -> Emitido al alternar rápidamente el estado de una tarea entre pendiente/completada.
+- `[info]` `"Tarea '{task_title}' eliminada."` -> Emitido tras borrar una tarea de la base de datos.
+
+#### D. Mensajes del Módulo de Asistente IA (`app/blueprints/chat.py`)
+- `[warning]` `"Escribe un mensaje para consultar a Pepito IA."` -> Emitido al enviar un mensaje vacío en el chat.
+- `[warning]` `"Configura la variable GROQ_API_KEY en tu archivo .env para activar las respuestas de Pepito IA."` -> Emitido si la clave de Groq es un placeholder o está vacía.
+- `[warning]` `"Pepito IA no pudo conectarse con Groq en este intento. Se registró el aviso en la conversación."` -> Emitido ante fallo general de conectividad o cuota con Groq.
+- `[success]` `"Tarea '{title}' creada en {project_name} (vence: {due_date}) [Sincronizada con Google Calendar]."` -> Emitido tras la creación automática de una tarea solicitada en lenguaje natural a través de Pepito IA.
+- `[warning]` `"El título de la conversación no puede estar vacío."` -> Emitido al intentar renombrar un hilo de chat con un texto en blanco.
+- `[success]` `"Conversación renombrada correctamente."` -> Emitido tras actualizar el título de una conversación.
+- `[info]` `"Conversación '{deleted_title}' eliminada."` -> Emitido tras borrar un hilo de conversación y sus mensajes.
+
+#### E. Mensajes del Módulo de Calendario y Google Calendar (`app/blueprints/calendar_bp.py`)
+- `[warning]` `"Google Calendar no está configurado. Por favor define GOOGLE_CLIENT_ID y GOOGLE_CLIENT_SECRET en las variables de entorno (.env)."` -> Emitido al intentar conectar sin credenciales en el entorno.
+- `[danger]` `"No se pudo iniciar la conexión con Google Calendar: {str(exc)}"` -> Emitido si falla la generación de la URL de autorización OAuth2.
+- `[info]` `"Autorización con Google cancelada o denegada ({error})."` -> Emitido si la usuaria cancela el consentimiento en la pantalla de Google.
+- `[warning]` `"No se recibió código de autorización desde Google."` -> Emitido si la respuesta del callback de Google viene sin parámetro `code`.
+- `[success]` `"¡Cuenta de Google Calendar vinculada con éxito! Tus tareas con fecha pueden sincronizarse."` -> Emitido tras canjear satisfactoriamente el código por el `refresh_token`.
+- `[danger]` `"No fue posible obtener el token de actualización de Google. Asegúrate de otorgar los permisos en la pantalla de consentimiento e inténtalo de nuevo."` -> Emitido si Google no retorna un `refresh_token` (por no usar `access_type=offline` o consentimiento previo).
+- `[info]` `"Tu cuenta de Google Calendar se ha desvinculado correctamente."` -> Emitido tras limpiar el `google_refresh_token` de la base de datos.
+- `[info]` `"No existía una cuenta de Google Calendar vinculada."` -> Emitido si se solicita desvincular sin haber estado conectado.
+- `[warning]` `"Debes vincular tu cuenta de Google Calendar antes de sincronizar tareas."` -> Emitido al pulsar sincronizar sin cuenta conectada.
+- `[info]` `"No tienes tareas con fecha de vencimiento para sincronizar."` -> Emitido si no existen tareas locales con `due_date`.
+- `[success]` `"¡Sincronización exitosa! Se sincronizaron {synced_count} tareas en Google Calendar."` -> Emitido al sincronizar todas las tareas programadas sin errores.
+- `[warning]` `"Sincronización parcial: {synced_count} tareas sincronizadas y {error_count} con error."` -> Emitido si algunas tareas no pudieron sincronizarse en Google.
+- `[danger]` `"No se pudieron sincronizar las tareas con Google Calendar. Verifica la validez de tu conexión."` -> Emitido si todas las tareas fallaron al sincronizar.
+
+#### F. Mensajes del Módulo de Ajustes (`app/blueprints/settings.py`)
+- `[warning]` `"El nombre completo no puede estar vacío."` -> Emitido si se envía el perfil sin nombre.
+- `[warning]` `"El nombre completo no puede superar los 120 caracteres."` -> Emitido si el nombre es demasiado extenso.
+- `[warning]` `"Por favor, ingresa un correo electrónico válido."` -> Emitido si el email no cumple la expresión regular de validación.
+- `[danger]` `"Ese correo electrónico ya está siendo utilizado por otra cuenta."` -> Emitido si otro usuario ya posee ese correo.
+- `[success]` `"Datos de tu perfil actualizados correctamente."` -> Emitido tras guardar nombre y correo.
+- `[warning]` `"Completa la contraseña actual, la nueva contraseña y su confirmación."` -> Emitido al dejar campos vacíos en cambio de clave.
+- `[danger]` `"La contraseña actual ingresada es incorrecta."` -> Emitido si la clave actual no pasa `check_password()`.
+- `[warning]` `"La nueva contraseña debe tener al menos 6 caracteres."` -> Emitido si la nueva clave es demasiado corta.
+- `[danger]` `"La nueva contraseña y su confirmación no coinciden."` -> Emitido si `new_password != confirm_password`.
+- `[success]` `"Tu contraseña ha sido actualizada exitosamente."` -> Emitido tras actualizar el hash de la clave.
+- `[danger]` `"El tema seleccionado no es válido."` -> Emitido si el tema no figura en `THEME_CATALOG`.
+- `[success]` `"Tema visual cambiado a '{theme_label}'."` -> Emitido tras actualizar el tema en la base de datos.
+- `[info]` `"Avatar eliminado. Ahora se mostrarán tus iniciales."` -> Emitido tras borrar la foto y volver a iniciales.
+- `[danger]` `"Formato de imagen no válido. Solo se permiten archivos PNG, JPG, JPEG o WEBP."` -> Emitido si la extensión del archivo subido no está en el conjunto permitido.
+- `[warning]` `"El archivo seleccionado está vacío."` -> Emitido si el archivo subido tiene 0 bytes.
+- `[danger]` `"La imagen supera el tamaño máximo permitido de 2 MB."` -> Emitido si el archivo excede los 2,097,152 bytes.
+- `[danger]` `"No fue posible guardar el archivo en el servidor. Inténtalo nuevamente."` -> Emitido si ocurre un error de E/S en disco al guardar la imagen.
+- `[success]` `"Tu foto de perfil se ha subido y actualizado correctamente."` -> Emitido tras guardar la imagen en disco y vincularla al usuario.
+- `[warning]` `"Selecciona un archivo de imagen (PNG, JPG, JPEG o WEBP) para actualizar tu avatar."` -> Emitido si se pulsa subir avatar sin elegir archivo.
+
+#### G. Mensajes textuales del Asistente en la burbuja de chat (`app/services/groq_service.py`)
+- `"⚠️ El asistente Pepito IA aún no tiene configurada su clave de acceso. Agrega tu GROQ_API_KEY en el archivo .env y reinicia el servidor para habilitar las respuestas."` -> Emitido cuando la clave de Groq no está definida.
+- `"⚠️ La clave GROQ_API_KEY configurada no es válida o no tiene permisos activos. Verifica tu clave en el archivo .env."` -> Emitido ante error HTTP 401 o 403 de la API de Groq.
+- `"⚠️ Se alcanzó el límite temporal de consultas en Groq. Por favor, espera unos segundos y vuelve a intentarlo."` -> Emitido ante error HTTP 429 (Rate Limit / Quota Exceeded).
+- `"⚠️ En este momento no pude conectarme con el servicio de Pepito IA (Groq). Verifica tu conexión a internet o intenta nuevamente en unos instantes."` -> Emitido ante error de red o timeout del socket.
+- `"⚠️ No se pudo crear la tarea porque el título estaba vacío."` -> Emitido si el bloque `task_action` extraído carece de título.
+- `"⚠️ No se pudo crear la tarea «{title}» porque no se identificó un emprendimiento válido."` -> Emitido si el proyecto indicado por la IA no coincide con ningún negocio accesible del usuario.
+- `"⚠️ Ocurrió un error al guardar la tarea «{title}» en la base de datos."` -> Emitido si falla la transacción SQLAlchemy al insertar la tarea.
 
 ---
 
@@ -1822,12 +1964,23 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
 
 ## 25. INFORMACIÓN FALTANTE Y PREGUNTAS ABIERTAS
 
-Para asegurar transparencia y evitar que futuras IAs o desarrolladores asuman premisas no verificables en el código, se detallan los siguientes aspectos no determinables directamente desde el repositorio:
+Para asegurar absoluta transparencia y evitar que futuras IAs o ingenieros de software asuman premisas no verificables en el código, se detallan a continuación los aspectos no determinables directamente desde el repositorio, agrupados en preguntas de producto y de operación:
 
-1. **Topología de Hosting Final:** El código contiene soporte para ejecución local y variables de entorno estándar, pero no existe un archivo `Dockerfile`, `docker-compose.yml` ni manifiesto de despliegue cloud (como AWS, GCP, Render o Heroku). *Pregunta abierta: ¿En qué infraestructura física o cloud se alojará el servidor de producción para Marcia?*
-2. **Estrategia de Copias de Seguridad (Backups) de MySQL:** No se identificaron scripts automatizados en el repositorio para realizar respaldos periódicos (`mysqldump`) de la base de datos de producción. *Recomendación: Configurar una tarea programada (cron) para respaldo diario.*
-3. **Múltiples Socias Comunitarias Concurrentes:** Aunque el modelo de datos incluye `user_id` en `projects` y `tasks` (diseño multitenant), la UI actual y el seed están optimizados para Marcia Guzmán como socia única. *Pregunta abierta: ¿El sistema se abrirá en el futuro a más socios comunitarios de CFT Maule con aislamiento total de proyectos?*
-4. **Notificaciones Push o Mensajería WhatsApp:** El sistema sincroniza con Google Calendar, pero no posee integraciones directas con la API de WhatsApp Business o notificaciones SMS. *Pregunta abierta: ¿Se contempla integrar recordatorios automáticos por WhatsApp para pedidos de clientes?*
+### 25.1 Preguntas abiertas de Producto y Experiencia de Usuario
+1. **Alcance Multitenant vs. Socia Única:** Aunque el esquema relacional incorpora `user_id` en las entidades `projects`, `tasks` y `chat_conversations` (diseño preparado conceptualmente para múltiples usuarios), las vistas actuales y el seed inicial están diseñados exclusivamente para Marcia Guzmán. *Pregunta abierta: ¿La plataforma se abrirá a futuro para que otros socios comunitarios de la red A+S del CFT Maule gestionen sus propios emprendimientos con aislamiento total e interfaces independientes, o permanecerá como una herramienta monousuario dedicada para Marcia?*
+2. **Control de Insumos y Gestión de Inventario:** El sistema gestiona tareas operativas con checklist, pero los tres emprendimientos manejan stock físico (repostería en *El Rinconcito de Emiliano*, maceteros/plantas en *Tierra de Bichos*, insumos/parches de inflables en *Gigantos Juegos*). *Pregunta abierta: ¿Se contempla a futuro un módulo ligero de materias primas o inventario vinculado a las tareas (ej. descontar ingredientes al completar una tarea de cocina)?*
+3. **Ciclo de Vida y Estados Adicionales de Tareas:** Actualmente existen tres estados: `pendiente`, `en_progreso` y `completada`. *Pregunta abierta: ¿Requiere la usuaria estados adicionales como 'cancelada', 'en espera de insumos/cliente' o 'archivada' para no mezclar tareas históricas con las tareas activas?*
+4. **Notificaciones Proactivas y Canales Externos (WhatsApp / Telegram):** Si bien existe integración con Google Calendar, no se cuenta con canales de mensajería proactiva directa. *Pregunta abierta: ¿Se prevé integrar notificaciones por WhatsApp Business API o Telegram bot para enviar a Marcia un resumen matutino automático de sus tareas del día sin necesidad de que ingrese a la web?*
+5. **Informes y Exportación Documental:** No existen endpoints ni vistas para exportar datos. *Pregunta abierta: ¿Marcia o los tutores de A+S requieren exportar reportes mensuales en PDF o Excel/CSV sobre tareas completadas y horas invertidas para justificación de proyectos, subsidios (ej. Sercotec/Fosis) o análisis de productividad?*
+6. **Evolución a Progressive Web App (PWA):** La interfaz móvil actual se basa en navegador web con Bootstrap Offcanvas. *Pregunta abierta: ¿Se planifica convertir la web en una PWA (con Service Workers y manifest.json) para que Marcia pueda instalarla como aplicación nativa en su teléfono Android/iOS y consultar tareas sin conexión en zonas rurales con baja cobertura?*
+
+### 25.2 Preguntas abiertas de Operación, Seguridad e Infraestructura
+7. **Topología Definitiva de Servidores y Dominio:** El repositorio cuenta con soporte para Render y guía para VPS Linux, pero no incluye manifiestos declarativos de infraestructura como código (Terraform, CloudFormation). *Pregunta abierta: ¿La aplicación residirá definitivamente en el plan gratuito de Render + TiDB Cloud o se migrará a un servidor institucional on-premise del CFT Maule con dominio corporativo propio (ej. `gestorpepito.cftmaule.cl`)?*
+8. **Persistencia y Almacenamiento de Multimedia (Avatares - Resuelto):** Originalmente los avatares se almacenaban en el sistema de archivos local (`app/static/uploads/avatars/`), lo que provocaba que se destruyeran tras el reinicio o suspensión del contenedor gratuito de Render. Este punto fue resuelto codificando las imágenes validadas (hasta 2 MB) en Data URI Base64 (`data:image/<tipo>;base64,...`) persistidas de forma directa en la base de datos (columna `avatar_url` ampliada a `LONGTEXT` en MySQL / `Text` en SQLite y PostgreSQL), garantizando disponibilidad perpetua sin requerir volúmenes de disco persistente ni servicios de pago de almacenamiento en la nube.
+9. **Políticas y Automatización de Respaldos de Base de Datos:** No se hallaron scripts de backup programado (`mysqldump` o snapshots de TiDB). *Pregunta abierta: ¿Cuál será la periodicidad, política de retención y ubicación de almacenamiento secundario para los respaldos de la base de datos de producción?*
+10. **Verificación y Ciclo de Vida de Credenciales Google OAuth2:** Las credenciales de Google OAuth2 en modo 'En desarrollo / Testing' tienen la restricción de que los `refresh_token` expiran a los 7 días y solo permiten usuarios registrados manualmente en Google Cloud Console. *Pregunta abierta: ¿Se gestionará la verificación formal de la pantalla de consentimiento de Google Cloud para pasar a estado 'En producción' y asegurar tokens de actualización sin fecha de caducidad semanal?*
+11. **Monitoreo, Trazabilidad y Observabilidad:** En el código se registran logs a nivel de consola (`logging`), pero no hay integración con plataformas de telemetría de errores (como Sentry, Datadog o Logtail). *Pregunta abierta: ¿Se integrará monitoreo automatizado de excepciones para alertar a los desarrolladores ante caídas de la API de Groq o fallos de conexión en producción?*
+12. **Parametrización de Contraseñas Semilla:** Actualmente `app/seed.py` define la clave inicial mediante un string hardcodeado en la llamada a `user.set_password(...)`. *Pregunta abierta: ¿Se aprobará refactorizar `app/seed.py` para requerir una variable de entorno `SEED_USER_PASSWORD` antes de publicar el repositorio en entornos productivos abiertos?*
 
 ---
 
@@ -1930,15 +2083,15 @@ PROTOCOLO PARA CREAR TAREAS EN BASE DE DATOS:
 | **12. Lógica de negocio y reglas** | **Completo** | 8 reglas documentadas: borrado seguro, prioridades, checklist AJAX, parseo de fechas, prompts, Google Calendar. |
 | **13. Autenticación y seguridad** | **Completo** | PBKDF2-SHA256, Flask-Login, control de acceso por `user_id`, validación de avatares y mitigación de stacking context. |
 | **14. Integraciones externas** | **Completo** | Especifica APIs de Groq Cloud, Google Calendar OAuth2 y Google Gemini. |
-| **15. Configuración y variables** | **Completo** | Tabla con las 17 variables de entorno, defaults, obligatoriedad y ejemplos. |
-| **16. Instalación y despliegue** | **Completo** | Comandos paso a paso para entorno virtual, MySQL, migraciones, seed y servicio Systemd/Gunicorn. |
+| **15. Configuración y variables** | **Completo** | Tabla con las **18 variables de entorno**, tipos, obligatoriedad, defaults, coherencia de puertos y ejemplos. |
+| **16. Instalación y despliegue** | **Completo** | Comandos paso a paso para entorno virtual, MySQL, migraciones, seed y distinción explícita de archivos del repo vs. recomendaciones externas. |
 | **17. Dependencias** | **Completo** | Análisis de dependencias directas de `requirements.txt` y seguridad. |
-| **18. Pruebas y calidad** | **Completo** | Diagnóstico del estado actual de tests y estrategia recomendada de pruebas unitarias/mocks. |
+| **18. Pruebas y calidad** | **Parcial** | El repositorio no cuenta actualmente con suite de tests automatizados (`pytest`/`unittest`) ni linters en CI; la sección documenta este diagnóstico real y detalla la estrategia y comandos recomendados para testing futuro. |
 | **19. Manejo de errores y logs** | **Completo** | Estrategia de degradación elegante, sanitización de credenciales y logging. |
-| **20. Rendimiento y escalabilidad** | **Completo** | Optimización de queries dinámicas, límites de tokens en IA e impacto de peticiones AJAX livianas. |
+| **20. Rendimiento y escalabilidad** | **Parcial** | No se han ejecutado pruebas de estrés, benchmarking ni profiling formal en producción; la sección documenta los límites conocidos de contexto en tokens, optimizaciones estructurales (lazy loading, consultas agregadas) y cuellos de botella potenciales deducibles del código. |
 | **21. Estado del proyecto** | **Completo** | Comparativa de las 6 fases de `Agent.md` (todas implementadas) y deuda técnica real. |
 | **22. Material para presentaciones** | **Completo** | Pitch, diferenciadores, métricas del código, demo paso a paso y mensajes para públicos técnico y no técnico. |
-| **23. Material para manual de usuario** | **Completo** | Prerrequisitos, primeros pasos, FAQ deducibles y tabla de solución de errores. |
+| **23. Material para manual de usuario** | **Completo** | Prerrequisitos, primeros pasos, FAQ, tabla de solución de errores, lista de 12 capturas de pantalla sugeridas y catálogo completo de textos literales de mensajes flash y errores. |
 | **24. Glosario** | **Completo** | Definición de 14 términos clave del dominio y la tecnología. |
-| **25. Información faltante** | **Completo** | Lista explícita de aspectos no determinables desde el código para evitar que otra IA los invente. |
+| **25. Información faltante** | **Completo** | Lista ampliada de 12 preguntas abiertas divididas en Producto/UX (6) y Operación/Seguridad/Infraestructura (6). |
 | **26. Apéndices** | **Completo** | Tablas completas de los 24 íconos, especificación cromática de los 5 temas y código representativo. |

@@ -6,6 +6,7 @@ from datetime import datetime, timezone
 from typing import List
 from flask_login import UserMixin
 from werkzeug.security import generate_password_hash, check_password_hash
+from sqlalchemy.dialects import mysql
 from app.extensions import db, login_manager
 
 
@@ -23,7 +24,12 @@ class User(UserMixin, db.Model):
     email = db.Column(db.String(120), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
     full_name = db.Column(db.String(120), nullable=False)
-    avatar_url = db.Column(db.String(255), nullable=True)
+    # avatar_url almacena Data URI Base64 (data:image/<tipo>;base64,...) para persistencia en Render
+    # o URL/ruta relativa previa. En MySQL usa LONGTEXT (hasta 4 GB) para soportar imágenes de 2 MB.
+    avatar_url = db.Column(
+        db.Text().with_variant(mysql.LONGTEXT, "mysql"),
+        nullable=True,
+    )
     theme = db.Column(db.String(50), nullable=False, default="default")
     google_refresh_token = db.Column(db.Text, nullable=True)
     created_at = db.Column(db.DateTime, nullable=False, default=utc_now)

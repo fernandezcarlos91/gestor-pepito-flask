@@ -43,7 +43,7 @@ El sistema busca centralizar tareas, subtareas, prioridades y plazos de sus múl
 - `email`: String(120), único, indexado, obligatorio
 - `password_hash`: String(255), obligatorio (`pbkdf2:sha256`)
 - `full_name`: String(120), obligatorio
-- `avatar_url`: String(255), opcional
+- `avatar_url`: Text / LONGTEXT, opcional (Data URI Base64 persistente en BD o URL)
 - `theme`: String(50), default `'default'`
 - `google_refresh_token`: Text, opcional
 - `created_at` / `updated_at`: DateTime (UTC)
