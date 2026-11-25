@@ -167,8 +167,8 @@ La socia comunitaria para quien se diseñó la solución es **Marcia Guzmán** (
 ### 2.5 Identificación, versión y estado de madurez
 - **Nombre oficial del software:** Gestor Pepito
 - **Repositorio de código:** `gestor-pepito-flask`
-- **Versión del código:** 1.0.0 (Fases 1 a 6 de `Agent.md` implementadas en el código base activo).
-- **Estado de madurez:** Prototipo funcional avanzado / Listo para despliegue piloto en entorno productivo o de pruebas para la usuaria final.
+- **Versión del código:** 1.0.0 (Fases 1 a 6 de `Agent.md` implementadas en el código base activo, más Fase 7 de despliegue cloud en producción).
+- **Estado de madurez:** **Desplegado y operativo en entorno productivo cloud (`https://gestor-pepito.onrender.com`)**. La plataforma se encuentra en funcionamiento continuo bajo arquitectura PaaS (Render en región Virginia `us-east`) con persistencia serverless resiliente en TiDB Cloud (AWS `us-east-1`), autenticación OAuth2 de Google en producción y asistente inteligente impulsado por Groq Cloud.
 
 ---
 
@@ -181,11 +181,11 @@ La socia comunitaria para quien se diseñó la solución es **Marcia Guzmán** (
 - **Jinja2 (integrado en Flask 3.0.3):** Motor de plantillas HTML del lado del servidor, con filtros personalizados como `project_icon`.
 
 ### 3.2 Persistencia de datos y base de datos
-- **MySQL 8.0+ / MariaDB 10.4+ / TiDB Cloud Serverless:** Motor de base de datos relacional compatible con MySQL. En entornos cloud de producción (Render), ofrece soporte nativo para TiDB Cloud Serverless mediante negociación automática TLS/SSL utilizando el contexto seguro estándar de Python (`ssl.create_default_context()`).
-- **Flask-SQLAlchemy (v3.1.1):** Extensión ORM que mapea modelos Python a tablas MySQL.
-- **PyMySQL (v1.1.1):** Conector nativo de Python puro para comunicarse con el servidor MySQL mediante sockets TCP (`mysql+pymysql://...`).
+- **TiDB Cloud Serverless / MySQL 8.0+ / MariaDB 10.4+:** Motor de base de datos relacional compatible con el estándar MySQL 8.0. En el entorno productivo de producción, opera sobre un clúster de **TiDB Cloud Serverless** alojado en AWS región **`us-east-1`** (N. Virginia), escuchando en el puerto `4000` con la base de datos `gestor_pepito`. Dicho entorno exige obligatoriamente cifrado en tránsito **TLS 1.2+**, implementado a través de la función `build_engine_options()` en `app/config.py` mediante `ssl.create_default_context()`, lo que permite validar los certificados CA del sistema operativo sin requerir archivos `.pem` locales adicionales.
+- **Flask-SQLAlchemy (v3.1.1):** Extensión ORM que mapea modelos Python a tablas MySQL / TiDB. Configurado con `pool_recycle = 280` y `pool_pre_ping = True` para evitar desconexiones ante caídas o tiempos de inactividad de conexiones remotas.
+- **PyMySQL (v1.1.1):** Conector nativo de Python puro para comunicarse con el servidor MySQL/TiDB mediante sockets TCP (`mysql+pymysql://...`).
 - **cryptography (v43.0.1):** Requerido por PyMySQL para autenticación segura en MySQL 8.0 (`caching_sha2_password`).
-- **Flask-Migrate (v4.0.7) & Alembic:** Sistema de control de versiones y migraciones de esquema sobre la base de datos.
+- **Flask-Migrate (v4.0.7) & Alembic:** Sistema de control de versiones y migraciones de esquema sobre la base de datos (revisiones `0001_inicial.py` y `0002_avatar_data_url.py`).
 
 ### 3.3 Autenticación y seguridad
 - **Flask-Login (v0.6.3):** Gestión de sesiones de usuario autenticado mediante cookies de sesión firmadas, control de acceso mediante el decorador `@login_required` y callback `user_loader`.
@@ -367,38 +367,48 @@ graph TD
         Bootstrap_CSS["style.css + Bootstrap 5.3.3"]
     end
 
-    subgraph Backend_Flask["Capa de Aplicación Flask (Backend)"]
-        Factory["create_app() (Application Factory)"]
-        Config_Module["Config & build_database_uri()"]
-        Auth_BP["Blueprint auth (/auth)"]
-        Dash_BP["Blueprint dashboard (/)"]
-        Proj_BP["Blueprint projects (/projects)"]
-        Task_BP["Blueprint tasks (/tasks)"]
-        Chat_BP["Blueprint chat (/chat)"]
-        Cal_BP["Blueprint calendar (/calendar)"]
-        Set_BP["Blueprint settings (/settings)"]
+    subgraph PaaS_Render["Servicio Web PaaS - Render (Virginia us-east)"]
+        Gunicorn["Gunicorn WSGI Server (2 Workers, port $PORT)"]
+        subgraph Backend_Flask["Capa de Aplicación Flask (wsgi:app)"]
+            Factory["create_app() (db.create_all() idempotente)"]
+            Config_Module["Config & build_engine_options() (pool_recycle=280)"]
+            Auth_BP["Blueprint auth (/auth)"]
+            Dash_BP["Blueprint dashboard (/)"]
+            Proj_BP["Blueprint projects (/projects)"]
+            Task_BP["Blueprint tasks (/tasks)"]
+            Chat_BP["Blueprint chat (/chat)"]
+            Cal_BP["Blueprint calendar (/calendar)"]
+            Set_BP["Blueprint settings (/settings)"]
+        end
+        subgraph Servicios["Capa de Servicios de Integración"]
+            Groq_Svc["GroqService (app/services/groq_service.py)"]
+            GCal_Svc["GoogleCalendarService (app/services/google_calendar.py)"]
+            Gemini_Svc["GeminiService (app/services/gemini_service.py)"]
+        end
     end
 
-    subgraph Servicios["Capa de Servicios de Integración"]
-        Groq_Svc["GroqService (app/services/groq_service.py)"]
-        GCal_Svc["GoogleCalendarService (app/services/google_calendar.py)"]
-        Gemini_Svc["GeminiService (app/services/gemini_service.py)"]
-    end
-
-    subgraph Persistencia["Capa de Datos y Migraciones"]
-        ORM["SQLAlchemy ORM (app/models.py)"]
-        Alembic["Flask-Migrate (Alembic)"]
-        MySQL_DB[("Base de Datos MySQL / TiDB Cloud (users.avatar_url LONGTEXT)")]
-        FileSystem["Sistema de Archivos Local (retrocompatibilidad avatars legacy)"]
+    subgraph Persistencia_Cloud["Capa de Datos Cloud Serverless (AWS us-east-1)"]
+        ORM["SQLAlchemy ORM (pool_recycle=280, pool_pre_ping=True)"]
+        Alembic["Flask-Migrate (Alembic 0002_avatar_data_url)"]
+        TiDB_DB[("TiDB Cloud Serverless (MySQL 8.0, port 4000) users.avatar_url LONGTEXT")]
     end
 
     subgraph APIs_Externas["Servicios Cloud Externos"]
         Groq_Cloud["Groq Cloud API (openai/gpt-oss-20b)"]
-        Google_Cloud["Google Calendar OAuth2 & API v3"]
+        Google_Cloud["Google Calendar OAuth2 & API v3 (Callback en Render)"]
     end
 
-    UI_Desktop --> Backend_Flask
-    UI_Mobile --> Backend_Flask
+    UI_Desktop --> Gunicorn
+    UI_Mobile --> Gunicorn
+    Gunicorn --> Factory
+    Factory --> Auth_BP
+    Factory --> Dash_BP
+    Factory --> Proj_BP
+    Factory --> Task_BP
+    Factory --> Chat_BP
+    Factory --> Cal_BP
+    Factory --> Set_BP
+
     Client_JS --> Task_BP
     Client_JS --> Chat_BP
 
@@ -406,14 +416,14 @@ graph TD
     Chat_BP --> Groq_Svc
     Cal_BP --> GCal_Svc
     Task_BP --> GCal_Svc
-    Set_BP --> FileSystem
+    Set_BP --> ORM
 
     Groq_Svc --> Groq_Cloud
     Groq_Svc -.-> GCal_Svc
     GCal_Svc --> Google_Cloud
 
-    ORM --> MySQL_DB
-    Alembic --> MySQL_DB
+    ORM -- "TLS 1.2+ SSL Context" --> TiDB_DB
+    Alembic -- "TLS 1.2+ SSL Context" --> TiDB_DB
 ```
 
 ### 5.4 Diagrama de componentes de software (Mermaid)
@@ -1095,15 +1105,46 @@ erDiagram
     }
 ```
 
-### 10.4 Migraciones con Flask-Migrate (Alembic)
-- **Directorio:** `migrations/versions/`
-- **Revisión actual:** `0001_inicial.py` (Revision ID: `0001_inicial`).
-- **Función `upgrade()`:** Crea las 6 tablas descritas arriba junto con los índices únicos `ix_users_email` y `ix_projects_slug`.
-- **Función `downgrade()`:** Elimina las tablas en orden inverso respetando restricciones de clave foránea: `chat_messages` -> `chat_conversations` -> `subtasks` -> `tasks` -> `projects` -> `users`.
-- **Ejecución:**
-  ```bash
-  flask db upgrade
-  ```
+### 10.4 Migraciones con Flask-Migrate (Alembic) y Ajustes de Esquema en Producción
+- **Directorio de migraciones:** `migrations/versions/`
+
+#### 10.4.1 Historial de revisiones de Alembic
+1. **Revisión `0001_inicial.py` (Revision ID: `0001_inicial`, Down Revision: `None`):**
+   - **Propósito:** Creación del esquema relacional base completo (las 6 tablas: `users`, `projects`, `tasks`, `subtasks`, `chat_conversations`, `chat_messages`).
+   - **Función `upgrade()`:** Crea las 6 tablas con tipos fuertemente tipados, claves primarias auto-incrementales, claves foráneas con reglas de integridad referencial y los índices únicos `ix_users_email` y `ix_projects_slug`.
+   - **Función `downgrade()`:** Elimina las tablas en orden inverso respetando restricciones de clave foránea: `chat_messages` -> `chat_conversations` -> `subtasks` -> `tasks` -> `projects` -> `users`.
+2. **Revisión `0002_avatar_data_url.py` (Revision ID: `0002_avatar_data_url`, Down Revision: `0001_inicial`):**
+   - **Propósito:** Migración del almacenamiento de avatar desde rutas relativas de archivo a cadenas Data URI Base64 (`data:image/<tipo>;base64,...`) persistidas directamente en la base de datos.
+   - **Función `upgrade()`:** Modifica la columna `avatar_url` de la tabla `users` mediante `batch_alter_table`, cambiando su tipo de `sa.String(length=255)` a `sa.Text().with_variant(mysql.LONGTEXT, "mysql")`.
+   - **Función `downgrade()`:** Revierte la columna `avatar_url` a `sa.String(length=255)`.
+
+#### 10.4.2 Ajuste DDL ejecutado en producción (TiDB Cloud Serverless)
+Para alinear de forma inmediata el clúster productivo de TiDB Cloud con el modelo ORM sin reiniciar el historial de migraciones, se ejecutó directamente la siguiente sentencia DDL:
+```sql
+ALTER TABLE users MODIFY COLUMN avatar_url LONGTEXT NULL;
+```
+
+#### 10.4.3 Fundamento técnico de la decisión de ingeniería (LONGTEXT vs. Filesystem Efímero)
+- **Problemática del entorno PaaS (Render):** En el nivel gratuito de Render, el sistema de archivos del contenedor es **efímero**. Cualquier reinicio por inactividad (*spin-down*), despliegue de nueva versión o migración de host destruye inmediatamente cualquier archivo almacenado en el disco local (`app/static/uploads/avatars/`), provocando que la usuaria pierda su foto de perfil.
+- **Alternativa descartada (Object Storage externo):** Conectar servicios como Amazon S3 o Cloudflare R2 habría introducido dependencias de tarjetas de crédito, costos adicionales y mayor complejidad de configuración innecesaria para un solo usuario activo.
+- **Solución implementada:** Convertir la imagen validada (PNG, JPG, JPEG, WEBP de hasta 2 MB) a formato Data URI Base64 directamente en el backend (`app/blueprints/settings.py`) y persistirla en la base de datos TiDB Cloud.
+- **Dimensionamiento matemático de almacenamiento:**
+  - Una imagen binaria en el límite permitido de 2 MB (2,097,152 bytes), al ser serializada en Base64 mediante el algoritmo $\lceil 4/3 \times n \rceil$, experimenta una sobrecarga del ~33%, resultando en una cadena de texto de **~2,796,203 caracteres**.
+  - **Límites de tipos en MySQL/TiDB:**
+    - `VARCHAR(255)`: Máximo 255 caracteres (inviable, truncamiento inmediato).
+    - `TEXT` estándar: Límite estricto de $2^{16} - 1$ bytes = **65,535 bytes (~64 KB)**. Inviable para imágenes mayores a ~48 KB.
+    - `MEDIUMTEXT`: Límite de $2^{24} - 1$ bytes = **16 MB**.
+    - `LONGTEXT`: Límite de $2^{32} - 1$ bytes = **4 GB**.
+  - **Conclusión:** La columna `avatar_url` requirió explícitamente el tipo de datos `LONGTEXT` en MySQL/TiDB (`db.Text().with_variant(mysql.LONGTEXT, "mysql")`), garantizando que cualquier imagen de hasta 2 MB se almacene íntegramente y se renderice en el cliente sin pérdida de información ni sobrepasar los límites de columna.
+
+#### 10.4.4 Comandos de ejecución de migraciones
+```bash
+# Aplicar todas las migraciones pendientes en el entorno configurado:
+flask db upgrade
+
+# En caso de requerir revertir la última migración:
+flask db downgrade
+```
 
 ### 10.5 Datos semilla iniciales (`flask seed`)
 - **Archivo:** `app/seed.py`
@@ -1472,23 +1513,35 @@ Todas las configuraciones se cargan desde el entorno o desde un archivo `.env` e
 | `FLASK_APP` | String | SÍ | `run.py` | Archivo de entrada para comandos CLI de Flask | `run.py` |
 | `FLASK_ENV` | String | NO | `development` | Entorno de ejecución (`development` / `production`) | `production` |
 | `FLASK_DEBUG` | Boolean (0/1) | NO | `1` en dev, `0` en prod | Activa o desactiva el recargador y depurador interactivo | `0` |
-| `PORT` | Integer | NO | `5000` (en `run.py`) / `5001` (recomendado dev) | Puerto TCP del servidor web. En macOS se recomienda 5001 para evitar conflictos con AirPlay. | `5001` |
-| `SECRET_KEY` | String | SÍ (en prod) | `dev-secret-key-gestor-pepito` | Llave secreta para firmar cookies de sesión | `c4b18f8e7a63d90...` |
-| `DATABASE_URL` | URI String | NO | `mysql+pymysql://...` | URI completa de conexión a MySQL / TiDB Cloud. Si existe, tiene prioridad sobre variables individuales. | `mysql+pymysql://pepito_usr:P@ss123@127.0.0.1:3306/gestor_pepito` |
+| `PORT` | Integer | NO | `5000` (en `run.py`) / `5001` (recomendado dev) | Puerto TCP del servidor web. En macOS se recomienda 5001 para evitar conflictos con AirPlay. En Render se inyecta dinámicamente ($PORT). | `5001` (dev) / `10000` (Render) |
+| `SECRET_KEY` | String | SÍ (en prod) | `dev-secret-key-gestor-pepito` | Llave secreta criptográfica para firmar cookies de sesión y mensajes flash | `c4b18f8e7a63d90...` (token_hex 32) |
+| `DATABASE_URL` | URI String | NO | `mysql+pymysql://...` | URI completa de conexión a MySQL / TiDB Cloud. Si existe, tiene prioridad sobre variables individuales. | Dev: `mysql+pymysql://pepito_usr:P@ss123@127.0.0.1:3306/gestor_pepito`<br>Prod: `mysql+pymysql://<USUARIO_TIDB>.<PREFIJO>:<PASSWORD>@gateway01.us-east-1.prod.aws.tidbcloud.com:4000/gestor_pepito` |
 | `MYSQL_USER` | String | SÍ* | `USUARIO` | Usuario de la base de datos MySQL (si no se usa DATABASE_URL) | `marcia_db` |
 | `MYSQL_PASSWORD` | String | SÍ* | `PASSWORD` | Contraseña del usuario MySQL | `MiClaveSegura2026!` |
 | `MYSQL_HOST` | String | SÍ* | `localhost` | Host o dirección IP del servidor MySQL | `127.0.0.1` |
-| `MYSQL_PORT` | Integer | NO | `3306` | Puerto de escucha del motor MySQL | `3306` |
+| `MYSQL_PORT` | Integer | NO | `3306` | Puerto de escucha del motor MySQL (3306 estándar / 4000 en TiDB Cloud) | `3306` |
 | `MYSQL_DATABASE` | String | SÍ* | `gestor_pepito` | Nombre de la base de datos MySQL creada | `gestor_pepito` |
-| `GROQ_API_KEY` | String | SÍ (para IA) | `""` | Clave API de Groq Cloud para Pepito IA | `gsk_AbCdEf1234567890...` |
-| `GROQ_MODEL` | String | NO | `openai/gpt-oss-20b` | Identificador del modelo de inferencia en Groq | `openai/gpt-oss-20b` |
+| `GROQ_API_KEY` | String | SÍ (para IA) | `""` | Clave API de Groq Cloud para Pepito IA | `gsk_<TOKEN_SECRETO>` |
+| `GROQ_MODEL` | String | NO | `openai/gpt-oss-20b` | Identificador del modelo de inferencia en Groq Cloud | `openai/gpt-oss-20b` |
 | `GOOGLE_CLIENT_ID` | String | SÍ (para GCal) | `""` | ID de cliente OAuth2 web emitido por Google Cloud Console | `123456789-xyz.apps.googleusercontent.com` |
-| `GOOGLE_CLIENT_SECRET` | String | SÍ (para GCal) | `""` | Secreto de cliente OAuth2 emitido por Google Cloud Console | `GOCSPX-AbCdEf...` |
-| `GOOGLE_REDIRECT_URI` | URI String | NO | `http://127.0.0.1:5001/calendar/oauth/callback` | URI de retorno autorizada en Google Cloud Console para OAuth2 | `http://127.0.0.1:5001/calendar/oauth/callback` |
-| `GEMINI_API_KEY` | String | NO | `""` | Clave API de Google Gemini (proveedor IA opcional/legado) | `AIzaSyD-12345...` |
+| `GOOGLE_CLIENT_SECRET` | String | SÍ (para GCal) | `""` | Secreto de cliente OAuth2 emitido por Google Cloud Console | `GOCSPX-<TOKEN_SECRETO>` |
+| `GOOGLE_REDIRECT_URI` | URI String | NO | `http://127.0.0.1:5001/calendar/oauth/callback` | URI de retorno autorizada en Google Cloud Console para OAuth2. En producción debe apuntar a la URL pública HTTPS de Render. | Dev: `http://127.0.0.1:5001/calendar/oauth/callback`<br>Prod: `https://gestor-pepito.onrender.com/calendar/oauth/callback` |
+| `GEMINI_API_KEY` | String | NO | `""` | Clave API de Google Gemini (proveedor IA opcional/legado) | `AIzaSyD-<TOKEN_SECRETO>` |
 | `GEMINI_MODEL` | String | NO | `gemini-1.5-flash` | Modelo de Google Gemini | `gemini-1.5-flash` |
 
 *\* Obligatoria si no se define la variable `DATABASE_URL`.*
+
+### 15.1 Variables de entorno configuradas en el entorno productivo Cloud (Render)
+
+En el servicio web en producción alojado en Render (`gestor-pepito`), se encuentran provisionadas las siguientes variables de entorno:
+
+1. **`SECRET_KEY`**: Cadena aleatoria de 64 caracteres hexadecimales generada mediante `python -c "import secrets; print(secrets.token_hex(32))"`, garantizando la protección estricta contra falsificación de cookies de sesión firmadas por Werkzeug/Flask.
+2. **`DATABASE_URL`**: Conexión directa hacia el clúster Serverless de TiDB Cloud en AWS `us-east-1` (puerto `4000`), estructurada bajo el esquema obligatorio `mysql+pymysql://<USUARIO_TIDB>.<PREFIJO>:<PASSWORD>@gateway01.us-east-1.prod.aws.tidbcloud.com:4000/gestor_pepito`. La función `build_engine_options()` en `app/config.py` detecta la presencia de `tidbcloud.com` y habilita automáticamente el contexto seguro TLS (`ssl.create_default_context()`).
+3. **`GROQ_API_KEY`**: Clave de autorización para el servicio de inferencia ultrarrápida de Groq Cloud (`gsk_...`), posibilitando la atención conversacional y la generación de acciones estructuradas de Pepito IA.
+4. **`GROQ_MODEL`**: Fijado explícitamente en `openai/gpt-oss-20b` (con tolerancia automática a fallos hacia `openai/gpt-oss-120b` y `qwen/qwen3.8-27b`).
+5. **`GOOGLE_CLIENT_ID`** y **`GOOGLE_CLIENT_SECRET`**: Credenciales de la aplicación web registradas en Google Cloud Platform bajo el proyecto A+S CFT Maule.
+6. **`GOOGLE_REDIRECT_URI`**: Fijada exactamente en `https://gestor-pepito.onrender.com/calendar/oauth/callback`, correspondiente a la URI registrada y autorizada en Google Cloud Console para entornos HTTPS.
+7. **`PORT`**: Inyectada dinámicamente por la infraestructura de Render (puerto `10000`), a la cual Gunicorn se enlaza en modo escucha mediante la instrucción `--bind 0.0.0.0:$PORT` en el Start Command.
 
 > [!IMPORTANT]
 > **Coherencia Crítica de Puertos en Desarrollo (`PORT` vs. `GOOGLE_REDIRECT_URI`):**
@@ -1580,35 +1633,68 @@ La aplicación estará accesible en: `http://localhost:5001` (o `http://127.0.0.
 > - **Incluido en el repositorio:** `wsgi.py` (punto de entrada WSGI), `run.py` (entrypoint de desarrollo), `requirements.txt` (que incluye `gunicorn==22.0.0`), `app/seed.py`, `migrations/` y `.env.example`.
 > - **NO incluido en el repositorio (Recomendaciones de administración externa):** Archivos de unidad de Linux Systemd (`/etc/systemd/system/gestorpepito.service`), archivos de sitios de Nginx (`/etc/nginx/sites-available/`) y certificados SSL con Certbot. Estos corresponden a configuraciones del sistema operativo anfitrión que el equipo de operaciones debe aprovisionar según su infraestructura.
 
-#### 16.4.1 Despliegue en PaaS moderno (Render + TiDB Cloud Serverless)
-Para desplegar la aplicación en Render como **Web Service** conectado a una base de datos MySQL compatible como **TiDB Cloud Serverless**:
+#### 16.4.1 Arquitectura de Despliegue en Producción Implementada (Render PaaS + TiDB Cloud Serverless)
 
-1. **Configuración del Web Service en Render:**
-   - **Environment:** `Python 3`
+La plataforma Gestor Pepito se encuentra formalmente desplegada y en operación productiva bajo una arquitectura en la nube moderna, desacoplada y de alta resiliencia:
+
+```text
+[Cliente / Marcia Guzmán] (Navegador Desktop / Móvil)
+         │
+         ▼ HTTPS (TLS 1.3)
+[Render Edge / Reverse Proxy] (SSL Termination, balanceo, port 443)
+         │
+         ▼ HTTP (0.0.0.0:$PORT en red privada de contenedor)
+[Gunicorn WSGI Server] (2 workers síncronos)
+         │
+         ▼ wsgi:app -> create_app()
+[Flask Application] (Blueprints, Jinja2 SSR, Flask-Login)
+         │
+    ┌────┴──────────────────────────────┐
+    │                                   │
+    ▼ TLS 1.2+ (puerto 4000)            ▼ HTTPS (APIs REST)
+[TiDB Cloud Serverless]       [Groq Cloud & Google Calendar APIs]
+(AWS us-east-1, persistencia   (Inferencia LLM & Agenda OAuth2)
+LONGTEXT para avatares Base64)
+```
+
+1. **Especificaciones del Servicio Web PaaS (Render):**
+   - **Nombre del servicio:** `gestor-pepito`
+   - **URL pública en producción:** `https://gestor-pepito.onrender.com`
+   - **Región de despliegue:** **Virginia (`us-east`)**. Esta decisión de ingeniería fue crítica para co-ubicar geográficamente el cómputo web con el clúster de base de datos en AWS `us-east-1` (N. Virginia), reduciendo la latencia de ida y vuelta de paquetes TCP (RTT) y optimizando el *handshake* TLS 1.2+.
+   - **Entorno de ejecución (Runtime):** `Python 3` (Python 3.11 en contenedor base Linux Ubuntu/Debian).
+   - **Plan de cómputo:** Free Tier (`512 MB RAM`, CPU compartida).
    - **Build Command:**
      ```bash
      pip install -r requirements.txt
      ```
-     *(Opcional: Si se desea correr migraciones formales de Alembic en el build: `pip install -r requirements.txt && flask db upgrade`)*.
    - **Start Command:**
      ```bash
      gunicorn --workers 2 --bind 0.0.0.0:$PORT wsgi:app
      ```
-2. **Inicialización automática de tablas en el primer arranque:**
-   - En `app/__init__.py`, `create_app()` ejecuta de manera segura e idempotente `db.create_all()` dentro del contexto de la aplicación, creando automáticamente las 6 tablas (`users`, `projects`, `tasks`, `subtasks`, `chat_conversations`, `chat_messages`) si no existen al iniciar el contenedor en Render.
-3. **Compatibilidad TLS/SSL con TiDB Cloud Serverless:**
-   - TiDB Cloud requiere TLS en su endpoint público (`gateway01.us-east-1.prod.aws.tidbcloud.com`, puerto 4000).
-   - En `app/config.py`, la función `build_engine_options()` detecta automáticamente si el host o la URL corresponden a `tidbcloud.com` o solicitan SSL, e inyecta un contexto TLS estándar (`ssl.create_default_context()`) en `connect_args['ssl']` para PyMySQL, validando los certificados CA del sistema en Linux/Render sin requerir archivos PEM manuales y sin alterar el desarrollo local en MySQL/Docker.
-4. **Variables de entorno requeridas en el panel de Render:**
-   - `SECRET_KEY`: Cadena aleatoria robusta de producción generada criptográficamente (ej: `python -c "import secrets; print(secrets.token_hex(32))"`).
-   - `DATABASE_URL`: URI de conexión a TiDB Cloud Serverless (o MySQL externo). Formato: `mysql+pymysql://<user>.<prefix>:<password>@gateway01.us-east-1.prod.aws.tidbcloud.com:4000/gestor_pepito`.
-   - `GROQ_API_KEY`: Clave de API de Groq Cloud para el asistente "Pepito IA".
-   - `GROQ_MODEL`: Modelo LLM utilizado (`openai/gpt-oss-20b`).
-   - `GOOGLE_CLIENT_ID`: Identificador de cliente OAuth 2.0 de Google.
-   - `GOOGLE_CLIENT_SECRET`: Clave secreta OAuth 2.0 de Google.
-   - `GOOGLE_REDIRECT_URI`: URL de callback autorizada del servicio en producción (ejemplo: `https://gestor-pepito.onrender.com/calendar/oauth/callback`).
-5. **Resiliencia de conexiones a MySQL remoto:**
-   - En `app/config.py`, se configuran `pool_recycle = 280` y `pool_pre_ping = True` para evitar fallos por conexiones caídas o tiempos de inactividad del pool de MySQL remoto.
+     *Fundamento del comando de inicio:* Se utiliza `wsgi:app` para cargar la instancia expuesta en la raíz del proyecto. Se configuran **2 *workers*** para maximizar la concurrencia dentro del techo estricto de memoria de 512 MB de la capa gratuita, y se enlaza dinámicamente al puerto asignado por Render mediante la variable de entorno `$PORT` (habitualmente el puerto 10000).
+
+2. **Gestión y Mitigación de Desafíos del Entorno Efímero en PaaS:**
+   El nivel gratuito de Render presenta dos restricciones operativas esenciales que fueron resueltas mediante decisiones explícitas en el código fuente:
+   - **Desafío 1: Suspensión por inactividad (*Spin-down*) y *Cold Starts*:**
+     - *Comportamiento del PaaS:* Tras 15 minutos continuos sin recibir solicitudes HTTP entrantes, el contenedor entra en modo de reposo (*spin-down*). La llegada de una nueva petición desencadena un arranque en frío (*cold start*) que toma aproximadamente ~50 segundos mientras el orquestador provisiona el contenedor. Durante este intervalo, cualquier socket TCP previamente abierto hacia bases de datos externas es descartado por firewalls intermedios.
+     - *Solución implementada:* En `app/config.py` (función `build_engine_options()`), se fijaron directivas específicas de SQLAlchemy:
+       * `pool_recycle = 280`: Fuerza el reciclaje y renovación de las conexiones del pool antes de alcanzar los 300 segundos típicos de cierre por inactividad de gateways en la nube.
+       * `pool_pre_ping = True`: Emite un *heartbeat* ligero (`SELECT 1`) en cada conexión antes de utilizarla para atender una petición web. Si la conexión remota fue cerrada por el gateway durante el reposo, SQLAlchemy la descarta transparentemente y abre una nueva conexión válida sin emitir un error 500 al usuario.
+   - **Desafío 2: Sistema de Archivos Volátil (Pérdida de Avatares en Disco):**
+     - *Comportamiento del PaaS:* En cada despliegue, reinicio o salida del modo de reposo, el contenedor se regenera a partir de la imagen limpia de Git, destruyendo de forma irreversible cualquier archivo escrito en el disco local (`app/static/uploads/avatars/`).
+     - *Solución implementada:* Persistencia multimedia directa en base de datos en formato **Data URI Base64** (`data:<mime_type>;base64,<payload>`), eliminando toda dependencia del sistema de archivos local. La columna `avatar_url` de la tabla `users` fue migrada a **`LONGTEXT`** en TiDB Cloud mediante la revisión `0002_avatar_data_url.py` y la instrucción `ALTER TABLE users MODIFY COLUMN avatar_url LONGTEXT NULL;`, permitiendo almacenar de forma perpetua imágenes de hasta 2 MB (~2.8 millones de caracteres en Base64).
+   - **Desafío 3: Aprovisionamiento Automatizado del Esquema Inicial:**
+     - *Solución implementada:* En `app/__init__.py`, `create_app()` ejecuta de manera segura e idempotente `db.create_all()` dentro de un bloque `try/except` durante el arranque de la aplicación. Esto asegura que si se conecta una base de datos remota recién creada en TiDB Cloud, todas las tablas (`users`, `projects`, `tasks`, `subtasks`, `chat_conversations`, `chat_messages`) y sus restricciones se generen instantáneamente sin requerir acceso por consola SSH.
+
+3. **Compatibilidad TLS/SSL Obligatoria con TiDB Cloud Serverless:**
+   - TiDB Cloud Serverless rechaza por diseño conexiones de texto plano sin cifrado en su endpoint público (`gateway01.us-east-1.prod.aws.tidbcloud.com`, puerto 4000).
+   - En `app/config.py`, `build_engine_options()` detecta automáticamente si `DATABASE_URL` o `MYSQL_HOST` contienen el dominio `tidbcloud.com` o solicitan SSL, e inyecta dinámicamente un contexto seguro TLS (`ssl.create_default_context()`) en `connect_args['ssl']` para PyMySQL.
+   - Este contexto utiliza los certificados de autoridades certificadoras (CA) de confianza integrados en el sistema operativo Linux de Render, logrando una negociación criptográfica TLS 1.2+ transparente sin necesidad de empaquetar certificados `.pem` estáticos en el repositorio Git.
+
+4. **Integración de Google Calendar OAuth2 en Entorno Productivo HTTPS:**
+   - **URI de redireccionamiento en producción:** `GOOGLE_REDIRECT_URI=https://gestor-pepito.onrender.com/calendar/oauth/callback`.
+   - **Alineación con Google Cloud Console:** Dicha URI fue registrada formalmente en la sección de *URIs de redireccionamiento autorizados* de la consola de Google APIs.
+   - **Manejo de terminación SSL:** Render gestiona la terminación TLS en sus balanceadores de carga y reenvía el tráfico interno a Gunicorn inyectando la cabecera `X-Forwarded-Proto: https`. Esto permite que la librería `google-auth-oauthlib` valide correctamente que el flujo de intercambio de código por tokens se ejecuta bajo HTTPS estricto.
 
 #### 16.4.2 Despliegue tradicional en VPS Linux (Nginx + Systemd + Gunicorn - Guía Externa Recomendada)
 *(Esta subsección describe la configuración sugerida en el sistema operativo del servidor; estos archivos de configuración de Systemd y Nginx residen en el host y no dentro del repositorio git).*
@@ -1731,7 +1817,7 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
 
 ## 21. ESTADO ACTUAL DEL PROYECTO Y DEUDA TÉCNICA
 
-### 21.1 Estado de implementación de las 6 fases previstas en `Agent.md`
+### 21.1 Estado de implementación de las fases del proyecto (Fases 1 a 6 de Agent.md + Fase 7 de Despliegue Cloud)
 
 | Fase en `Agent.md` | Descripción | Estado en Código | Detalle |
 | :---: | :--- | :---: | :--- |
@@ -1741,6 +1827,7 @@ Para desplegar la aplicación en Render como **Web Service** conectado a una bas
 | **Fase 4** | Ajustes (5 temas, perfil, avatar local) y gestión de subtareas | **100% Completada** | `settings.py`, checklist dinámico AJAX, subida de avatar local 2 MB. |
 | **Fase 5** | Integración Asistente IA (chat, contexto y creación de tareas) | **100% Completada** | Implementado con **Groq API** (`groq_service.py`) y conservado Gemini como opción secundaria. |
 | **Fase 6** | Integración y sincronización con Google Calendar API | **100% Completada** | OAuth2 offline, vista de calendario mensual, sincronización manual y automática. |
+| **Fase 7** | Despliegue en Producción Cloud y Persistencia Resiliente | **100% Completada** | Despliegue operativo en PaaS Render (`https://gestor-pepito.onrender.com`, Virginia `us-east`), clúster Serverless de TiDB Cloud (AWS `us-east-1`, TLS 1.2+ obligatorio, puerto 4000), servidor WSGI Gunicorn (2 workers), migración `0002_avatar_data_url.py` (`LONGTEXT`) para persistencia ante filesystem efímero y Google OAuth2 productivo. |
 
 ### 21.2 Deuda técnica y oportunidades de mejora identificadas
 1. **Código Legado / Coexistencia de Servicios IA:**
@@ -1975,8 +2062,8 @@ Para asegurar absoluta transparencia y evitar que futuras IAs o ingenieros de so
 6. **Evolución a Progressive Web App (PWA):** La interfaz móvil actual se basa en navegador web con Bootstrap Offcanvas. *Pregunta abierta: ¿Se planifica convertir la web en una PWA (con Service Workers y manifest.json) para que Marcia pueda instalarla como aplicación nativa en su teléfono Android/iOS y consultar tareas sin conexión en zonas rurales con baja cobertura?*
 
 ### 25.2 Preguntas abiertas de Operación, Seguridad e Infraestructura
-7. **Topología Definitiva de Servidores y Dominio:** El repositorio cuenta con soporte para Render y guía para VPS Linux, pero no incluye manifiestos declarativos de infraestructura como código (Terraform, CloudFormation). *Pregunta abierta: ¿La aplicación residirá definitivamente en el plan gratuito de Render + TiDB Cloud o se migrará a un servidor institucional on-premise del CFT Maule con dominio corporativo propio (ej. `gestorpepito.cftmaule.cl`)?*
-8. **Persistencia y Almacenamiento de Multimedia (Avatares - Resuelto):** Originalmente los avatares se almacenaban en el sistema de archivos local (`app/static/uploads/avatars/`), lo que provocaba que se destruyeran tras el reinicio o suspensión del contenedor gratuito de Render. Este punto fue resuelto codificando las imágenes validadas (hasta 2 MB) en Data URI Base64 (`data:image/<tipo>;base64,...`) persistidas de forma directa en la base de datos (columna `avatar_url` ampliada a `LONGTEXT` en MySQL / `Text` en SQLite y PostgreSQL), garantizando disponibilidad perpetua sin requerir volúmenes de disco persistente ni servicios de pago de almacenamiento en la nube.
+7. **Topología Cloud Implementada y Futuro Dominio Institucional:** La plataforma se encuentra operando exitosamente en producción bajo arquitectura PaaS en **Render** (servicio web `gestor-pepito`, región Virginia `us-east`, URL pública activa `https://gestor-pepito.onrender.com`) conectada a un clúster serverless en **TiDB Cloud** (AWS `us-east-1`, puerto 4000, TLS 1.2+ obligatorio). *Pregunta abierta: ¿La aplicación residirá permanentemente en el nivel gratuito de Render + TiDB Cloud o la institución CFT Maule asignará un dominio corporativo institucional (ej. `gestorpepito.cftmaule.cl`) con certificados gestionados y plan de cómputo dedicado para evitar el spin-down de 50 segundos tras inactividad?*
+8. **Persistencia y Almacenamiento de Multimedia (Avatares - Resuelto):** Este desafío técnico fue **100% resuelto y desplegado en producción**. En lugar de depender del sistema de archivos local (`app/static/uploads/avatars/`) —el cual es efímero en Render y se reinicia periódicamente—, se implementó la codificación de las imágenes (hasta 2 MB) en Data URI Base64 (`data:image/<tipo>;base64,...`) persistidas directamente en la columna `avatar_url` de la tabla `users` mediante la migración `0002_avatar_data_url.py` y el ajuste en producción `ALTER TABLE users MODIFY COLUMN avatar_url LONGTEXT NULL;`. Esto asegura disponibilidad perpetua de la foto de perfil sin requerir volúmenes de disco persistente ni servicios de pago de almacenamiento en la nube (AWS S3 / Cloudflare R2).
 9. **Políticas y Automatización de Respaldos de Base de Datos:** No se hallaron scripts de backup programado (`mysqldump` o snapshots de TiDB). *Pregunta abierta: ¿Cuál será la periodicidad, política de retención y ubicación de almacenamiento secundario para los respaldos de la base de datos de producción?*
 10. **Verificación y Ciclo de Vida de Credenciales Google OAuth2:** Las credenciales de Google OAuth2 en modo 'En desarrollo / Testing' tienen la restricción de que los `refresh_token` expiran a los 7 días y solo permiten usuarios registrados manualmente en Google Cloud Console. *Pregunta abierta: ¿Se gestionará la verificación formal de la pantalla de consentimiento de Google Cloud para pasar a estado 'En producción' y asegurar tokens de actualización sin fecha de caducidad semanal?*
 11. **Monitoreo, Trazabilidad y Observabilidad:** En el código se registran logs a nivel de consola (`logging`), pero no hay integración con plataformas de telemetría de errores (como Sentry, Datadog o Logtail). *Pregunta abierta: ¿Se integrará monitoreo automatizado de excepciones para alertar a los desarrolladores ante caídas de la API de Groq o fallos de conexión en producción?*
@@ -2070,26 +2157,26 @@ PROTOCOLO PARA CREAR TAREAS EN BASE DE DATOS:
 | :--- | :---: | :--- |
 | **0. Índice general** | **Completo** | Índice jerárquico estructurado con enlaces a las 26 secciones. |
 | **1. Resumen ejecutivo** | **Completo** | Contiene resumen en 1 frase, en 1 párrafo y extendido en 1 página. |
-| **2. Contexto y propósito** | **Completo** | Detalla el proyecto A+S CFT Maule, la socia Marcia Guzmán, sus 3 negocios y estado de madurez. |
-| **3. Stack tecnológico** | **Completo** | Detalla versiones exactas de `requirements.txt` y rol de cada librería en el software. |
+| **2. Contexto y propósito** | **Completo** | Detalla el proyecto A+S CFT Maule, la socia Marcia Guzmán, sus 3 negocios y estado de madurez (desplegado y operativo en producción cloud: `https://gestor-pepito.onrender.com`). |
+| **3. Stack tecnológico** | **Completo** | Detalla versiones exactas de `requirements.txt`, soporte TLS para TiDB Cloud y rol de cada librería en el software. |
 | **4. Estructura del proyecto** | **Completo** | Árbol completo comentado con responsabilidades individuales por carpeta y archivo. |
-| **5. Arquitectura** | **Completo** | Explica Application Factory, Blueprints y Servicios con 4 diagramas Mermaid (arquitectura, componentes y 3 de secuencia). |
+| **5. Arquitectura** | **Completo** | Explica Application Factory, Blueprints y Servicios con 4 diagramas Mermaid (arquitectura en Render+TiDB, componentes y 3 de secuencia). |
 | **6. Módulos y componentes** | **Completo** | Detalle técnico exhaustivo de los 7 blueprints, 3 servicios, modelos, extensiones y seed. |
 | **7. Funcionalidades (catálogo)** | **Completo** | Matriz con 28 funcionalidades documentadas con ID, precondiciones, flujo, casos límite y archivos. |
 | **8. Flujos de usuario paso a paso** | **Completo** | 6 flujos descritos paso a paso desde la experiencia del usuario (base para manual de usuario). |
 | **9. Interfaz de usuario** | **Completo** | Documenta las 11 pantallas/vistas, componentes Desktop y Mobile Offcanvas y modales. |
-| **10. Modelo de datos** | **Completo** | Tablas, campos, tipos SQL, claves, relaciones, diagrama ER Mermaid, migraciones y seed. |
+| **10. Modelo de datos** | **Completo** | Tablas, campos, tipos SQL, claves, relaciones, diagrama ER Mermaid, migraciones (0001 y 0002 avatar Data URI en LONGTEXT) y seed. |
 | **11. API y endpoints** | **Completo** | Catálogo exhaustivo de todos los endpoints HTTP y AJAX con métodos, parámetros y ejemplos JSON. |
 | **12. Lógica de negocio y reglas** | **Completo** | 8 reglas documentadas: borrado seguro, prioridades, checklist AJAX, parseo de fechas, prompts, Google Calendar. |
 | **13. Autenticación y seguridad** | **Completo** | PBKDF2-SHA256, Flask-Login, control de acceso por `user_id`, validación de avatares y mitigación de stacking context. |
 | **14. Integraciones externas** | **Completo** | Especifica APIs de Groq Cloud, Google Calendar OAuth2 y Google Gemini. |
-| **15. Configuración y variables** | **Completo** | Tabla con las **18 variables de entorno**, tipos, obligatoriedad, defaults, coherencia de puertos y ejemplos. |
-| **16. Instalación y despliegue** | **Completo** | Comandos paso a paso para entorno virtual, MySQL, migraciones, seed y distinción explícita de archivos del repo vs. recomendaciones externas. |
+| **15. Configuración y variables** | **Completo** | Tabla con las **18 variables de entorno**, tipos, obligatoriedad, defaults, coherencia de puertos, variables en Render y ejemplos. |
+| **16. Instalación y despliegue** | **Completo** | Comandos paso a paso para entorno virtual, MySQL, migraciones, seed y arquitectura implementada en Render + TiDB Cloud con mitigación de entorno efímero. |
 | **17. Dependencias** | **Completo** | Análisis de dependencias directas de `requirements.txt` y seguridad. |
 | **18. Pruebas y calidad** | **Parcial** | El repositorio no cuenta actualmente con suite de tests automatizados (`pytest`/`unittest`) ni linters en CI; la sección documenta este diagnóstico real y detalla la estrategia y comandos recomendados para testing futuro. |
 | **19. Manejo de errores y logs** | **Completo** | Estrategia de degradación elegante, sanitización de credenciales y logging. |
 | **20. Rendimiento y escalabilidad** | **Parcial** | No se han ejecutado pruebas de estrés, benchmarking ni profiling formal en producción; la sección documenta los límites conocidos de contexto en tokens, optimizaciones estructurales (lazy loading, consultas agregadas) y cuellos de botella potenciales deducibles del código. |
-| **21. Estado del proyecto** | **Completo** | Comparativa de las 6 fases de `Agent.md` (todas implementadas) y deuda técnica real. |
+| **21. Estado del proyecto** | **Completo** | Comparativa de las 6 fases de `Agent.md` más Fase 7 de Despliegue en Producción Cloud (todas 100% implementadas) y deuda técnica real. |
 | **22. Material para presentaciones** | **Completo** | Pitch, diferenciadores, métricas del código, demo paso a paso y mensajes para públicos técnico y no técnico. |
 | **23. Material para manual de usuario** | **Completo** | Prerrequisitos, primeros pasos, FAQ, tabla de solución de errores, lista de 12 capturas de pantalla sugeridas y catálogo completo de textos literales de mensajes flash y errores. |
 | **24. Glosario** | **Completo** | Definición de 14 términos clave del dominio y la tecnología. |
