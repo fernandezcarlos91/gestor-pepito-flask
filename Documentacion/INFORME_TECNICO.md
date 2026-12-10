@@ -73,7 +73,7 @@
 
 ## 1. RESUMEN EJECUTIVO (ABSTRACT)
 
-El presente informe técnico expone la arquitectura, diseño, implementación y puesta en producción de **Gestor Pepito**, una solución de software web desarrollada en el marco del Proyecto Integrador Aprendizaje más Servicio (A+S) del **Centro de Formación Técnica Estatal del Maule (CFT Maule)**. La plataforma fue concebida y adaptada para dar respuesta a la problemática operativa de la socia comunitaria **Marcia Guzmán**, quien lidera concurrentemente tres microemprendimientos de diversa naturaleza económica en la Región del Maule: *El Rinconcito de Emiliano* (gastronomía), *Tierra de Bichos* (biodiversidad y botánica) y *Gigantos Juegos* (eventos infantiles).
+El presente informe técnico expone la arquitectura, diseño, implementación y puesta en producción de **Gestor Pepito**, una solución de software web desarrollada en el marco del Proyecto Integrador Aprendizaje más Servicio (A+S) del **Centro de Formación Técnica Estatal del Maule (CFT Maule)**. La plataforma fue concebida y adaptada para dar respuesta a la problemática operativa de la socia comunitaria **Marcia Guzmán**, emprendedora maulina que actualmente dedica su actividad profesional por completo a la gestión de sus proyectos propios tras haberse desvinculado de la docencia. Marcia administra bajo su responsabilidad personal tres iniciativas de distinta naturaleza, escala y antigüedad: *El Rinconcito de Emiliano* (tienda comercial consolidada de venta de productos, iniciada en 2016 y operada como persona natural), *Tierra de Bichos* (proyecto educativo-recreativo inaugurado en el verano de 2026, enfocado en el mundo de los insectos con esculturas a escala y actividades educativas) y *Gigantos Juegos* (unidad de reciente creación dedicada al arriendo itinerante de juegos gigantes de madera para celebraciones, empresas y colegios). Estas dos últimas unidades operan y se facturan conjuntamente bajo la sociedad **Emijuedu SpA**, conviviendo con la estructura de persona natural de la tienda.
 
 El sistema fue construido siguiendo los principios de alta cohesión, bajo acoplamiento y economía de recursos, basándose íntegramente en el stack de **Python 3.11 / Flask 3.0**, renderizado del lado del servidor (SSR) mediante **Jinja2**, persistencia relacional en **MySQL 8.0 / TiDB Serverless** gestionada por **Flask-SQLAlchemy**, y una interfaz responsiva construida con **Bootstrap 5.3** y **JavaScript nativo**. El diseño prohíbe deliberadamente frameworks SPA pesados (como React o Next.js) y frameworks de utilidad CSS complejos (como Tailwind CSS), garantizando compatibilidad inmediata en dispositivos móviles de gama baja y media.
 
@@ -93,16 +93,45 @@ El proyecto se encuentra en estado de producción estable (v1.0.0), verificado t
 ### 2.1 Marco Institucional y Metodología A+S
 La metodología de **Aprendizaje más Servicio (A+S)** aplicada en el CFT Maule promueve la formación técnica integral mediante la resolución de problemas reales planteados por actores sociales y productivos de la región. En lugar de desarrollar simulaciones académicas genéricas, los estudiantes asumen el rol de consultores e ingenieros de software frente a un socio comunitario concreto, levantando requerimientos reales, implementando código funcional y realizando entregables verificados en producción.
 
-### 2.2 Diagnóstico del Problema y Realidad Operativa
-La socia comunitaria **Marcia Guzmán** enfrenta el desafío común en el microemprendimiento regional: la pluriactividad. Para sostener sus ingresos familiares, gestiona tres negocios independientes:
-- **El Rinconcito de Emiliano:** Banquetes, repostería y comidas caseras para eventos familiares y corporativos. Demanda control estricto de fechas de entrega y listas de insumos perecibles.
-- **Tierra de Bichos:** Vivero botánico, terrarios, cuidado y venta de plantas suculentas. Demanda calendarios de riego, trasplantes y preparación de pedidos.
-- **Gigantos Juegos:** Arriendo y mantención de juegos inflables y animación de cumpleaños infantiles. Demanda reserva de fechas de fin de semana, contratos y traslados logísticos.
+### 2.2 Contexto Amplio de la Socia Comunitaria y Diagnóstico Operativo
 
-Antes de la puesta en marcha de Gestor Pepito, la administración se realizaba de manera desarticulada a través de cuadernos de notas, mensajes en chats de WhatsApp no clasificados y alarmas dispersas en el teléfono. Dicha dinámica provocaba tres problemas críticos:
-1. **Sobrecarga cognitiva:** Esfuerzo continuo de memoria para saber a qué negocio correspondía cada compromiso pendiente.
-2. **Invisibilidad de urgencias:** Incapacidad de discriminar con rapidez qué tarea debía ejecutarse en las primeras horas del día.
-3. **Desincronización de compromisos:** Compromisos pactados telefónicamente no se agendaban a tiempo en el calendario del teléfono, provocando retrasos y riesgos de incumplimiento con clientes.
+#### 2.2.1 Perfil y Trayectoria de la Socia Comunitaria
+**Marcia Guzmán** es una emprendedora que actualmente dedica su actividad profesional por completo a la gestión de sus proyectos propios, tras haberse desvinculado de la docencia. Su trayectoria como emprendedora combina tres iniciativas de distinta naturaleza, escala y antigüedad, que hoy conviven bajo su administración personal directa (apoyada únicamente de forma puntual por terceros).
+
+#### 2.2.2 Caracterización Detallada de las Unidades de Negocio
+1. **El Rinconcito de Emiliano:**
+   - **Naturaleza y Rubro:** Tienda comercial de venta de productos.
+   - **Antigüedad y Trayectoria:** Iniciada el año 2016, a raíz del nacimiento de su hijo mayor, Emiliano. Comenzó como un emprendimiento pequeño y ha crecido de manera sostenida hasta convertirse en un negocio consolidado y reconocido en su rubro.
+   - **Régimen Administrativo:** Opera bajo el RUT de la propia Marcia, es decir, como persona natural, y no forma parte de la sociedad Emijuedu SpA.
+   - **Desafíos Operativos:** Gestión de inventario de productos, abastecimiento, control de pedidos y atención en tienda.
+2. **Tierra de Bichos:**
+   - **Naturaleza y Rubro:** Proyecto educativo-recreativo y de divulgación de la naturaleza (atención de público, experiencias interactivas y museo/atractivo turístico al aire libre).
+   - **Antigüedad y Trayectoria:** Inaugurado en el verano de 2026, tras un proceso de gestación y planificación que tomó varios años antes de concretarse formalmente.
+   - **Propuesta de Valor:** Ofrece una experiencia inmersiva centrada en el mundo de los insectos, combinando elementos artísticos (esculturas a escala) con actividades pedagógicas y recreativas orientadas a público familiar e institucional (visitas guiadas de colegios).
+   - **Etapa Actual:** Se encuentra actualmente en una etapa de expansión y mejora continua de su propuesta, orientada a renovar la experiencia para aquellos visitantes y comunidades escolares que ya conocieron la primera versión del recinto.
+3. **Gigantos Juegos:**
+   - **Naturaleza y Rubro:** Unidad de servicio dedicada al arriendo itinerante de juegos gigantes de madera para celebraciones, cumpleaños, eventos corporativos de empresas y actividades en colegios.
+   - **Antigüedad y Trayectoria:** Unidad de negocio de reciente creación (con apenas un mes de funcionamiento y difusión pública al momento del diagnóstico).
+   - **Etapa Actual y Desafío Inmediato:** Al ser un proyecto nuevo, Marcia señala explícitamente que el catálogo de productos aún se encuentra incompleto y que trabaja activamente en su actualización y estandarización, motivada por solicitudes concretas de clientes institucionales (por ejemplo, colegios) que requieren examinar el catálogo antes de contratar el servicio.
+
+#### 2.2.3 Estructura Legal y Administrativa Dual
+Un factor fundamental para el diagnóstico y el diseño de la arquitectura del sistema radica en la coexistencia de dos figuras jurídicas y tributarias distintas bajo la administración de Marcia:
+- **Sociedad Emijuedu SpA:** Agrupa, opera y factura comercialmente las actividades de *Tierra de Bichos* y *Gigantos Juegos*.
+- **Persona Natural (RUT Personal de Marcia Guzmán):** Sustenta formalmente las operaciones y ventas de la tienda comercial *El Rinconcito de Emiliano*.
+
+Esta diferencia formal entre unidades (una persona natural independiente y una sociedad por acciones SpA que agrupa dos marcas comerciales) es de vital relevancia para el diseño presente y futuro de las herramientas de gestión, ya que establece la necesidad de contemplar registros, flujos de facturación, tareas de rendición y reportes segmentados según la persona jurídica responsable.
+
+#### 2.2.4 Lectura General para el Diagnóstico y Problemática Operativa
+De la información recogida en terreno se desprende que Marcia administra sola (o con apoyo puntual de terceros) tres emprendimientos con **lógicas de negocio radicalmente distintas**:
+1. **Venta de productos:** Modelo transaccional y comercial de tienda física/virtual (*El Rinconcito de Emiliano*).
+2. **Atención de público y vivencias:** Modelo de atracción turística, visitas grupales y experiencias educativas por agenda (*Tierra de Bichos*).
+3. **Arriendo de servicios para eventos:** Modelo de cotización, reserva de fechas, traslado logístico y montaje de juegos gigantes de madera (*Gigantos Juegos*).
+
+En este escenario convivían indicios claros de una urgente necesidad de organización y centralización de la gestión:
+- **Catálogos de productos incompletos o desactualizados:** Especialmente en *Gigantos Juegos*, donde la demanda de colegios exige fichas estructuradas que la socia no alcanzaba a redactar por falta de tiempo operativo.
+- **Múltiples frentes simultáneos gestionados por una sola persona:** Sobrecarga cognitiva severa al tener que supervisar simultáneamente inventarios de tienda, agendas de colegios y traslados de juegos de madera.
+- **Convivencia de dos estructuras administrativas (persona natural y SpA):** Riesgo de cruce de compromisos legales, fiscales y de proveedores entre las distintas personerías.
+- **Desincronización de compromisos:** Dificultad para coordinar fechas de entrega, reservas de juegos y visitas escolares en una sola agenda integrada con Google Calendar.
 
 ### 2.3 Objetivos del Proyecto
 
@@ -384,7 +413,7 @@ sequenceDiagram
     participant DB as MySQL (tasks & subtasks)
     participant GCal as Google Calendar Service
 
-    Usuario->>ChatUI: Escribe "Crea una tarea urgente para comprar harina mañana a las 10:00"
+    Usuario->>ChatUI: Escribe "Crea una tarea urgente para actualizar catálogo de juegos gigantes de madera mañana a las 10:00"
     ChatUI->>ChatBP: POST /chat/ (mensaje de texto)
     ChatBP->>DB: Guarda mensaje del usuario en chat_messages
     ChatBP->>DB: Consulta proyectos activos, conteo de tareas y contexto vivo
@@ -671,7 +700,7 @@ erDiagram
 
 #### 3. Módulo de Emprendimientos (`app/blueprints/projects.py`)
 - Administra el ciclo de vida de los negocios.
-- Provee un catálogo curado de 24 íconos Bootstrap (`bi-*`) clasificados semánticamente (gastronomía, plantas, eventos, transporte, tecnología).
+- Provee un catálogo curado de 24 íconos Bootstrap (`bi-*`) clasificados semánticamente (comercio y tienda, educación, naturaleza e insectos, juegos de madera y eventos, transporte y gestión).
 - Valida la integridad del slug y del código de color HEX.
 - Aplica la directriz de borrado seguro descrita en la sección 6.4.
 
@@ -722,15 +751,15 @@ El servicio de IA centraliza las llamadas hacia la infraestructura de **Groq Clo
    ```
 
 3. **Protocolo de Acciones Estructuradas (`task_action`):**
-   Cuando el usuario solicita explícitamente programar una actividad (ej. *"Recuérdame hornear las empanadas el viernes a las 15:00 en El Rinconcito"*), el modelo genera el texto de respuesta y agrega al final un bloque delimitado:
+   Cuando el usuario solicita explícitamente programar una actividad (ej. *"Recuérdame actualizar el catálogo de juegos gigantes de madera el viernes a las 15:00 en Gigantos Juegos"*), el modelo genera el texto de respuesta y agrega al final un bloque delimitado:
    ````text
    ```task_action
    {
-     "project_slug": "el-rinconcito-de-emiliano",
-     "title": "Hornear empanadas para pedido",
+     "project_slug": "gigantos-juegos",
+     "title": "Actualizar catálogo de juegos de madera para colegios",
      "priority": "alta",
      "due_date": "2026-11-28 15:00:00",
-     "subtasks": ["Comprar masa", "Preparar pino", "Hornear"]
+     "subtasks": ["Fotografiar juegos nuevos", "Fijar tarifas de arriendo", "Exportar PDF para enviar a colegios"]
    }
    ```
    ````
@@ -840,9 +869,9 @@ La aplicación implementa una arquitectura CSS modular controlada por el atribut
 | :--- | :--- | :--- | :--- |
 | **Corporativo (Default)** | `'default'` | Azul Profundo (`#2563EB`) | Aspecto profesional, sobrio y de alto contraste. |
 | **Océano** | `'ocean'` | Cyan / Petróleo (`#0284C7`) | Frescura, tranquilidad y orden visual. |
-| **Bosque** | `'forest'` | Verde Esmeralda (`#059669`) | Conexión con la naturaleza (ideal para *Tierra de Bichos*). |
-| **Atardecer** | `'sunset'` | Ámbar / Naranja (`#D97706`) | Calidez y energía (inspirado en *El Rinconcito de Emiliano*). |
-| **Emprendedora** | `'emprendedora'`| Magenta / Púrpura (`#7C3AED`) | Identidad vibrante y creativa (vinculado a *Gigantos Juegos*). |
+| **Bosque** | `'forest'` | Verde Esmeralda (`#059669`) | Conexión con la naturaleza y divulgación ambiental (ideal para *Tierra de Bichos*). |
+| **Atardecer** | `'sunset'` | Ámbar / Naranja (`#D97706`) | Calidez comercial y cercanía (inspirado en la tienda *El Rinconcito de Emiliano*). |
+| **Emprendedora** | `'emprendedora'`| Magenta / Púrpura (`#7C3AED`) | Identidad vibrante y dinamismo lúdico (vinculado a *Gigantos Juegos*). |
 
 El cambio de tema se previsualiza instantáneamente en el cliente gracias a un escuchador de eventos en JavaScript y se persiste de manera permanente en la base de datos al enviar el formulario.
 
@@ -928,7 +957,7 @@ Durante las fases de integración y pruebas de aceptación de usuario (UAT), se 
 | **CP-03** | Regla de Borrado Seguro de Proyecto | Clic en eliminar emprendimiento con tareas pendientes | Bloqueo de la operación; advertencia informativa en pantalla | Operación rechazada; proyecto y tareas intactos en BD | **APROBADO** |
 | **CP-04** | Creación de Tarea con Subtareas | Formulario con 3 ítems en checklist dinámico | Tarea persistida y 3 registros creados en tabla `subtasks` | Correctamente persistidos con `sort_order` ordenado | **APROBADO** |
 | **CP-05** | Alternancia de Subtarea vía AJAX | Clic en checkbox de subtarea en navegador | Cambio en BD de `is_completed`, texto tachado sin recarga | Petición `fetch` exitosa con status 200 y DOM actualizado | **APROBADO** |
-| **CP-06** | Creación conversacional de Tarea (Pepito IA)| Instrucción natural: "Crea tarea urgente hornear pan" | Pepito IA responde y genera bloque `task_action` en BD | Tarea insertada en BD vinculada al proyecto de gastronomía | **APROBADO** |
+| **CP-06** | Creación conversacional de Tarea (Pepito IA)| Instrucción natural: "Crea tarea urgente actualizar catálogo de juegos gigantes para colegio" | Pepito IA responde y genera bloque `task_action` en BD | Tarea insertada en BD vinculada al proyecto Gigantos Juegos | **APROBADO** |
 | **CP-07** | Sincronización Google Calendar | Tarea con fecha límite y usuario con Calendar conectado | Creación de evento en Google Calendar y guardado de `id` | Evento visible en app móvil de Google Calendar | **APROBADO** |
 | **CP-08** | Navegación Móvil Offcanvas | Clic en icono hamburguesa en pantalla de 375 px de ancho | Despliegue fluido del menú lateral sin desbordamiento | Offcanvas se despliega y permite navegar entre módulos | **APROBADO** |
 | **CP-09** | Cambio de Tema Visual | Selección de tema "Bosque" en Ajustes | Interfaz adopta paleta verde y persiste al recargar | Atributo `data-theme="forest"` activo y guardado en BD | **APROBADO** |
@@ -965,6 +994,7 @@ El software **Gestor Pepito** ha alcanzado el estado de **Versión 1.0.0 Estable
 1. **Notificaciones Push y Recordatorios vía WhatsApp:** Integración de la API de WhatsApp Business o notificaciones push del navegador (Service Workers) para avisar con 2 horas de anticipación cuando una tarea urgente esté próxima a expirar.
 2. **Generación de Reportes Ejecutivos (PDF/Excel):** Módulo de exportación mensual de actividades completadas por negocio, facilitando a la socia el cálculo de pedidos entregados y horas invertidas.
 3. **Soporte Multiusuario Ampliado:** Capacidad de incorporar colaboradores o ayudantes temporales con permisos restringidos de solo lectura o solo marcado de subtareas en pedidos específicos.
+4. **Módulo de Gestión y Reportería Diferenciada por Figura Jurídica:** Implementación de filtros y vistas analíticas para segregar formalmente la trazabilidad operativa, rendición de gastos y flujos de facturación entre **Persona Natural** (*El Rinconcito de Emiliano*) y la sociedad **Emijuedu SpA** (*Tierra de Bichos* y *Gigantos Juegos*).
 
 ---
 
