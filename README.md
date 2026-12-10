@@ -26,19 +26,13 @@
 
 ## 📌 Acerca del Proyecto
 
-**Gestor Pepito** es una aplicación web desarrollada en el marco del **Proyecto Integrador de Aprendizaje más Servicio (A+S)** del **CFT Estatal de la Región del Maule** para apoyar la gestión operativa de la socia comunitaria **Marcia Guzmán**.
+**Gestor Pepito** es una aplicación web desarrollada en el marco del **Proyecto Integrador de Aprendizaje más Servicio (A+S)** del **CFT Estatal de la Región del Maule**, orientada a apoyar la gestión operativa de emprendedores que administran múltiples iniciativas de forma simultánea.
 
-La plataforma centraliza en un único espacio de trabajo visual, responsivo y fácil de usar la planificación diaria de múltiples emprendimientos, combinando seguimiento de tareas y subtareas, calendario mensual sincronizado con **Google Calendar** y un asistente conversacional con Inteligencia Artificial (**Pepito IA**).
+La plataforma centraliza en un único espacio de trabajo visual, responsivo y fácil de usar la planificación diaria de distintos emprendimientos o proyectos, combinando seguimiento de tareas y subtareas, calendario mensual sincronizado con **Google Calendar** y un asistente conversacional con Inteligencia Artificial (**Pepito IA**).
 
-### Emprendimientos Base Configurados
+### Enfoque Multinegocio
 
-El sistema incluye carga inicial (*seed*) para las tres unidades productivas de la socia comunitaria y permite además crear libremente nuevos emprendimientos o proyectos:
-
-| Emprendimiento | Color Distintivo | Rubro / Naturaleza | Estructura |
-| :--- | :---: | :--- | :--- |
-| **El Rinconcito de Emiliano** | `#F59E0B` (Ámbar) | Tienda comercial consolidada de venta de productos (desde 2016). | Persona Natural |
-| **Tierra de Bichos** | `#10B981` (Esmeralda) | Proyecto educativo-recreativo y de divulgación en torno al mundo de los insectos y la naturaleza. | Emijuedu SpA |
-| **Gigantos Juegos** | `#6366F1` (Índigo) | Arriendo itinerante de juegos gigantes de madera para celebraciones, empresas y colegios. | Emijuedu SpA |
+Cada usuario puede organizar libremente sus propios emprendimientos o proyectos independientes, diferenciándolos mediante **colores identificatorios (HEX)**, un catálogo de **24 íconos vectoriales** y filtros dedicados tanto en el panel principal como en las vistas de tareas y calendario.
 
 ---
 
@@ -241,21 +235,17 @@ GOOGLE_CLIENT_SECRET=tu_client_secret
 GOOGLE_REDIRECT_URI=http://127.0.0.1:5000/calendar/oauth/callback
 ```
 
-### 4. Migrar la base de datos y cargar datos semilla
+### 4. Migrar la base de datos
 
 ```bash
 # Aplicar migraciones de esquema
 flask db upgrade
 
-# (Opcional) Cargar usuaria inicial y los 3 emprendimientos base
+# (Opcional) Cargar datos iniciales de ejemplo
 flask seed
 ```
 
-> **Credenciales de demostración (`flask seed`):**
-> - **Correo:** `marcia@gestorpepito.cl`
-> - **Contraseña:** `marcia123`
->
-> *Recomendación: cambia la contraseña desde **Ajustes** antes de utilizar la cuenta en producción.*
+> También puedes crear tu propia cuenta directamente desde la pantalla de registro (`/auth/register`) al iniciar la aplicación.
 
 ### 5. Ejecutar la aplicación
 
